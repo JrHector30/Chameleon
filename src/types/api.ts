@@ -7,6 +7,7 @@ export interface ApiCategoria {
   id: string;
   nombre: string;
   orden: number;
+  _count?: { platos: number };
 }
 
 export interface ApiPlato {
@@ -90,6 +91,48 @@ export interface ApiBootstrap {
   mozo: ApiMozo | null;
   categorias: ApiCategoria[];
   platos: ApiPlato[];
+}
+
+export type EstadoCajaApi = 'ABIERTA' | 'CERRADA';
+
+export interface ApiCajaVenta {
+  id: string;
+  total: string;
+  metodoPago: MetodoPagoApi;
+  correlativo: string | null;
+  vendidaEn: string;
+  mesaNumero: number | null;
+  pagos: Array<{ metodoPago: MetodoPagoApi; monto: string; referencia: string | null }>;
+}
+
+export interface ApiCajaMovimiento {
+  id: string;
+  tipo: 'APERTURA' | 'VENTA' | 'INGRESO' | 'EGRESO' | 'AJUSTE' | 'CIERRE';
+  monto: string;
+  descripcion: string | null;
+  ventaId: string | null;
+  creadoEn: string;
+}
+
+export interface ApiCajaResumen {
+  id: string;
+  estado: EstadoCajaApi;
+  usuario: { id: string; nombre: string; rol: string };
+  montoApertura: string;
+  montoCierre: string | null;
+  abiertaEn: string;
+  cerradaEn: string | null;
+  totalVentas: string;
+  tickets: number;
+  efectivoVentas: string;
+  otrosPagos: string;
+  ingresos: string;
+  egresos: string;
+  efectivoEsperado: string;
+  diferencia: string | null;
+  porMetodo: Array<{ metodoPago: MetodoPagoApi; total: string; tickets: number }>;
+  ventas: ApiCajaVenta[];
+  movimientos: ApiCajaMovimiento[];
 }
 
 export interface ApiPagoVenta {

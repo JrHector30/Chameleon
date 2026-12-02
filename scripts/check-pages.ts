@@ -10,14 +10,23 @@ const CHROME =
   process.env.CHROME_PATH ??
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
-const MODULOS = ['salon', 'comandar', 'cocina', 'dashboard', 'facturas', 'ajustes'] as const;
+const MODULOS = [
+  'salon',
+  'comandar',
+  'cocina',
+  'dashboard',
+  'facturas',
+  'caja',
+  'ajustes',
+] as const;
 
 const ESPERADO: Record<(typeof MODULOS)[number], string[]> = {
   salon: ['Plano del salón', 'Detalle de mesa'],
   comandar: ['Orden Actual', 'Enviar Orden'],
   cocina: ['Cocina', 'Comandas'],
   dashboard: ['Dashboard', 'Ventas'],
-  facturas: ['Facturas', 'Exportar CSV'],
+  facturas: ['Facturas', 'Exportar CSV', 'Por cobrar'],
+  caja: ['Caja', 'Arqueos anteriores'],
   ajustes: ['Ajustes', 'Carta'],
 };
 

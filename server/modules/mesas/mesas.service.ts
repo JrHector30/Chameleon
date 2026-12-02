@@ -15,7 +15,7 @@ const mesaInclude = {
     orderBy: { numero: 'asc' },
   },
   comandas: {
-    where: { estado: { not: 'ENTREGADO' } },
+    // Incluye las comandas ya entregadas por cocina que aún no se cobran.
     orderBy: { creadaEn: 'asc' },
     select: {
       id: true,

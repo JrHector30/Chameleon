@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useOperacion } from '../context/OperacionContext';
 import type { ApiMesa, MetodoPagoApi } from '../types/api';
+import type { RestaurantSettings } from '../types/pos';
 import { totalDeComandas } from '../lib/pos-mapping';
 import {
   IconCheck,
@@ -11,6 +12,7 @@ import {
 } from './icons/PosIcons';
 
 interface SalonViewProps {
+  settings: RestaurantSettings;
   onOpenComandar: (mesaId: string) => void;
   onToast: (title: string, subtitle: string) => void;
 }
@@ -44,7 +46,11 @@ function iniciales(nombre: string): string {
     .join('');
 }
 
-export const SalonView: React.FC<SalonViewProps> = ({ onOpenComandar, onToast }) => {
+export const SalonView: React.FC<SalonViewProps> = ({
+  settings,
+  onOpenComandar,
+  onToast,
+}) => {
   const {
     mesas,
     loading,
@@ -179,7 +185,9 @@ export const SalonView: React.FC<SalonViewProps> = ({ onOpenComandar, onToast })
       const venta = await checkoutMesa(selected.id, metodo);
       onToast(
         'Mesa cobrada',
-        `Venta ${venta.id.slice(0, 8)} · $${Number(venta.total).toFixed(2)} (${metodo})`,
+        `Venta ${venta.id.slice(0, 8)} · ${settings.currencySymbol}${Number(
+          venta.total,
+        ).toFixed(2)} (${metodo})`,
       );
     } catch (error) {
       onToast('Cobro rechazado', error instanceof Error ? error.message : 'Error inesperado');
@@ -201,7 +209,8 @@ export const SalonView: React.FC<SalonViewProps> = ({ onOpenComandar, onToast })
     }
   };
 
-  const formato = (valor: number) => `$${valor.toFixed(2)}`;
+  const formato = (valor: number) =>
+    `${settings.currencySymbol}${valor.toFixed(2)}`;
 
   return (
     <div className="flex-1 flex min-w-0 h-full overflow-hidden bg-[#f5f5f5]">

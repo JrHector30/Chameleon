@@ -4,6 +4,8 @@ import express from 'express';
 import { tenantMiddleware } from './lib/tenant.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { bootstrapRouter } from './modules/bootstrap/bootstrap.routes.js';
+import { cajaRouter } from './modules/caja/caja.routes.js';
+import { categoriasRouter } from './modules/categorias/categorias.routes.js';
 import { comandasRouter } from './modules/comandas/comandas.routes.js';
 import { checkoutRouter } from './modules/checkout/checkout.routes.js';
 import { mesasRouter } from './modules/mesas/mesas.routes.js';
@@ -50,6 +52,8 @@ export function createApp() {
   api.use('/checkout', checkoutRouter);
   api.use('/ventas', ventasRouter);
   api.use('/platos', platosRouter);
+  api.use('/categorias', categoriasRouter);
+  api.use('/caja', cajaRouter);
   app.use('/api', api);
 
   app.use((_req, res) => {

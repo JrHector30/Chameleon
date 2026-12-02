@@ -1,4 +1,11 @@
-export type ModuleId = 'dashboard' | 'salon' | 'comandar' | 'cocina' | 'facturas' | 'ajustes';
+export type ModuleId =
+  | 'dashboard'
+  | 'salon'
+  | 'comandar'
+  | 'cocina'
+  | 'facturas'
+  | 'caja'
+  | 'ajustes';
 
 export type CategoryId =
   | 'all'
@@ -27,7 +34,7 @@ export interface MenuItem {
   name: string;
   description: string;
   price: number;
-  category: Exclude<CategoryId, 'all'>;
+  category: string;
   artworkKey: string;
   available: boolean;
   prepMinutes: number;

@@ -1,17 +1,13 @@
 import React, { useState } from 'react';
-import { CATEGORIES } from '../data/initialData';
-import {
-  CategoryId,
-  MenuItem,
-  RestaurantSettings,
-  TableInfo,
-} from '../types/pos';
+import type { ApiCategoria } from '../types/api';
+import { MenuItem, RestaurantSettings, TableInfo } from '../types/pos';
 import { DishArtwork } from './DishArtwork';
-import { IconCheck, IconPlus, IconTable } from './icons/PosIcons';
+import { IconCheck, IconPlus, IconTable, IconTrash } from './icons/PosIcons';
 
 interface AjustesViewProps {
   settings: RestaurantSettings;
   menuItems: MenuItem[];
+  categorias: ApiCategoria[];
   tables: TableInfo[];
   online: boolean;
   socketConnected: boolean;
@@ -25,16 +21,31 @@ interface AjustesViewProps {
   onSaveSettings: (next: RestaurantSettings) => void;
   onToggleMenuItemAvailability: (id: string) => void;
   onUpdateMenuItemPrice: (id: string, nextPrice: number) => void;
-  onAddMenuItem: (item: MenuItem) => void;
+  onAddMenuItem: (item: {
+    nombre: string;
+    precio: number;
+    categoriaId: string;
+    areaDestino: 'COCINA' | 'BAR';
+  }) => void;
   onAddTable: () => void;
   onResetDemoData: () => void;
+  onCreateCategoria: (nombre: string) => void;
+  onUpdateCategoria: (id: string, nombre: string) => void;
+  onDeleteCategoria: (id: string) => void;
 }
 
-type SettingsTab = 'general' | 'carta' | 'mesas' | 'cocina' | 'terminal';
+type SettingsTab =
+  | 'general'
+  | 'carta'
+  | 'categorias'
+  | 'mesas'
+  | 'cocina'
+  | 'terminal';
 
 export const AjustesView: React.FC<AjustesViewProps> = ({
   settings,
   menuItems,
+  categorias,
   tables,
   online,
   socketConnected,
@@ -51,6 +62,9 @@ export const AjustesView: React.FC<AjustesViewProps> = ({
   onAddMenuItem,
   onAddTable,
   onResetDemoData,
+  onCreateCategoria,
+  onUpdateCategoria,
+  onDeleteCategoria,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [formState, setFormState] = useState<RestaurantSettings>(settings);
@@ -59,9 +73,9 @@ export const AjustesView: React.FC<AjustesViewProps> = ({
   // Add dish form state
   const [newName, setNewName] = useState('');
   const [newPrice, setNewPrice] = useState('6.50');
-  const [newCategory, setNewCategory] =
-    useState<Exclude<CategoryId, 'all'>>('sopas');
-  const [newDescription, setNewDescription] = useState('');
+  const [newCategory, setNewCategory] = useState('');
+  const [newArea, setNewArea] = useState<'COCINA' | 'BAR'>('COCINA');
+  const [newCategoryName, setNewCategoryName] = useState('');
 
   const handleSave = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -74,32 +88,27 @@ export const AjustesView: React.FC<AjustesViewProps> = ({
     e.preventDefault();
     const trimmed = newName.trim();
     const parsedPrice = parseFloat(newPrice);
-    if (!trimmed || Number.isNaN(parsedPrice) || parsedPrice <= 0) return;
+    const categoriaId = newCategory || categorias[0]?.id;
+    if (!trimmed || Number.isNaN(parsedPrice) || parsedPrice <= 0 || !categoriaId) {
+      return;
+    }
 
-    const artworkByCategory: Record<Exclude<CategoryId, 'all'>, string> = {
-      sopas: 'tomato-cream',
-      ensaladas: 'mediterranean',
-      pastas: 'pesto',
-      panaderia: 'focaccia',
-      bebidas: 'lemonade',
-      postres: 'cheesecake',
-    };
-
-    const newItem: MenuItem = {
-      id: `custom-${Date.now()}`,
-      name: trimmed,
-      description: newDescription.trim() || 'Preparación de la casa.',
-      price: parsedPrice,
-      category: newCategory,
-      artworkKey: artworkByCategory[newCategory],
-      available: true,
-      prepMinutes: 10,
-    };
-
-    onAddMenuItem(newItem);
+    onAddMenuItem({
+      nombre: trimmed,
+      precio: parsedPrice,
+      categoriaId,
+      areaDestino: newArea,
+    });
     setNewName('');
-    setNewDescription('');
     setNewPrice('6.50');
+  };
+
+  const handleCreateCategoria = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nombre = newCategoryName.trim();
+    if (nombre.length < 2) return;
+    onCreateCategoria(nombre);
+    setNewCategoryName('');
   };
 
   return (
@@ -124,6 +133,7 @@ export const AjustesView: React.FC<AjustesViewProps> = ({
               [
                 { id: 'general', label: 'General' },
                 { id: 'carta', label: 'Carta y Precios' },
+                { id: 'categorias', label: 'Categorías' },
                 { id: 'mesas', label: 'Mesas' },
                 { id: 'cocina', label: 'Cocina e Impresión' },
                 { id: 'terminal', label: 'Terminal' },
@@ -335,15 +345,16 @@ export const AjustesView: React.FC<AjustesViewProps> = ({
                     Categoría
                   </label>
                   <select
-                    value={newCategory}
-                    onChange={(e) =>
-                      setNewCategory(e.target.value as Exclude<CategoryId, 'all'>)
-                    }
+                    value={newCategory || categorias[0]?.id || ''}
+                    onChange={(e) => setNewCategory(e.target.value)}
                     className="w-full bg-[#121212] border border-[#2d2d2d] rounded-xl px-3 py-2.5 text-[13.5px] text-[#ffffff] focus:outline-none focus:border-[#ffffff]"
                   >
-                    {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
+                    {categorias.length === 0 && (
+                      <option value="">Crea una categoría primero</option>
+                    )}
+                    {categorias.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.label}
+                        {c.nombre}
                       </option>
                     ))}
                   </select>
@@ -366,20 +377,30 @@ export const AjustesView: React.FC<AjustesViewProps> = ({
 
               <div>
                 <label className="block text-[12px] text-[#a3a3a3] mb-1.5">
-                  Descripción corta
+                  Área de preparación
                 </label>
-                <input
-                  type="text"
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Ingredientes principales..."
-                  className="w-full bg-[#121212] border border-[#2d2d2d] rounded-xl px-3.5 py-2.5 text-[13.5px] text-[#ffffff] placeholder:text-[#666666] focus:outline-none focus:border-[#ffffff]"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  {(['COCINA', 'BAR'] as const).map((area) => (
+                    <button
+                      key={area}
+                      type="button"
+                      onClick={() => setNewArea(area)}
+                      className={`py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
+                        newArea === area
+                          ? 'bg-[#ffffff] text-[#000000]'
+                          : 'bg-[#121212] text-[#a3a3a3] border border-[#2d2d2d]'
+                      }`}
+                    >
+                      {area === 'COCINA' ? 'Cocina' : 'Bar'}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-[#ffffff] text-[#000000] text-[13.5px] font-semibold hover:bg-[#eaeaea] transition-colors flex items-center justify-center gap-2"
+                disabled={categorias.length === 0}
+                className="w-full py-3 rounded-xl bg-[#ffffff] text-[#000000] text-[13.5px] font-semibold hover:bg-[#eaeaea] transition-colors flex items-center justify-center gap-2 disabled:opacity-40"
               >
                 <IconPlus className="w-4 h-4" />
                 <span>Agregar Plato</span>
@@ -406,7 +427,7 @@ export const AjustesView: React.FC<AjustesViewProps> = ({
                         <p className="text-[14px] font-semibold text-[#000000] truncate">
                           {item.name}
                         </p>
-                        <p className="text-[12px] text-[#7a7a7a] capitalize">
+                        <p className="text-[12px] text-[#7a7a7a]">
                           {item.category} · {item.prepMinutes} min
                         </p>
                       </div>
@@ -448,6 +469,121 @@ export const AjustesView: React.FC<AjustesViewProps> = ({
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'categorias' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <form
+              onSubmit={handleCreateCategoria}
+              className="bg-[#000000] text-[#ffffff] rounded-2xl p-6 space-y-4 h-fit"
+            >
+              <div>
+                <h2 className="text-[16.5px] font-semibold">Nueva Categoría</h2>
+                <p className="text-[12px] text-[#a3a3a3] mt-1 leading-relaxed">
+                  Agrupa platos en la carta. Después podrás asignarlos al crear o editar un plato.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-[12px] text-[#a3a3a3] mb-1.5">
+                  Nombre de la categoría
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder="Ej. Carnes, Guarniciones, Vinos"
+                  className="w-full bg-[#121212] border border-[#2d2d2d] rounded-xl px-3.5 py-2.5 text-[13.5px] text-[#ffffff] placeholder:text-[#666666] focus:outline-none focus:border-[#ffffff]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 rounded-xl bg-[#ffffff] text-[#000000] text-[13.5px] font-semibold hover:bg-[#eaeaea] transition-colors flex items-center justify-center gap-2"
+              >
+                <IconPlus className="w-4 h-4" />
+                <span>Crear Categoría</span>
+              </button>
+            </form>
+
+            <div className="lg:col-span-2 bg-[#ffffff] rounded-2xl p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-[16.5px] font-semibold text-[#000000]">
+                  Categorías ({categorias.length})
+                </h2>
+                <span className="text-[12px] text-[#7a7a7a]">
+                  {menuItems.length} platos en total
+                </span>
+              </div>
+
+              {categorias.length === 0 ? (
+                <div className="rounded-2xl bg-[#f7f7f7] px-4 py-10 text-center">
+                  <p className="text-[14px] font-semibold text-[#000000]">
+                    Aún no hay categorías
+                  </p>
+                  <p className="text-[12.5px] text-[#7a7a7a] mt-1">
+                    Crea la primera para poder añadir platos a la carta.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-[#f2f2f2]">
+                  {categorias.map((categoria) => (
+                    <div
+                      key={categoria.id}
+                      className="py-3 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-9 h-9 rounded-xl bg-[#f3f3f3] text-[#000000] flex items-center justify-center text-[12px] font-semibold tabular-nums shrink-0">
+                          {categoria.orden}
+                        </span>
+                        <div className="min-w-0">
+                          <input
+                            type="text"
+                            defaultValue={categoria.nombre}
+                            aria-label={`Nombre de ${categoria.nombre}`}
+                            onBlur={(e) => {
+                              const nombre = e.target.value.trim();
+                              if (nombre.length >= 2 && nombre !== categoria.nombre) {
+                                onUpdateCategoria(categoria.id, nombre);
+                              } else {
+                                e.target.value = categoria.nombre;
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur();
+                            }}
+                            className="bg-transparent text-[14px] font-semibold text-[#000000] rounded-lg px-1.5 py-0.5 -ml-1.5 focus:outline-none focus:bg-[#f6f6f6] w-full max-w-[260px]"
+                          />
+                          <p className="text-[12px] text-[#7a7a7a] mt-0.5">
+                            {categoria._count?.platos ?? 0} plato
+                            {(categoria._count?.platos ?? 0) === 1 ? '' : 's'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `¿Eliminar la categoría "${categoria.nombre}"? Solo es posible si no tiene platos.`,
+                            )
+                          ) {
+                            onDeleteCategoria(categoria.id);
+                          }
+                        }}
+                        aria-label={`Eliminar categoría ${categoria.nombre}`}
+                        className="w-9 h-9 rounded-xl bg-[#f6f6f6] text-[#7a1f1f] flex items-center justify-center hover:bg-[#faf0f0] transition-colors shrink-0"
+                      >
+                        <IconTrash className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

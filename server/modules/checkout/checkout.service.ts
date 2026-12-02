@@ -101,11 +101,12 @@ export async function checkout(
               // Una mesa raíz puede estar LIBRE mientras una hija unida tiene
               // consumo (p. ej. la comanda se tomó en la hija).
               const idsGrupo = await getMesaTreeIds(tx, tenantId, input.mesaId);
+              // Cualquier comanda del grupo (aunque cocina ya la entregó)
+              // representa consumo pendiente de cobro.
               const abiertas = await tx.comanda.count({
                 where: {
                   tenantId,
                   mesaId: { in: idsGrupo },
-                  estado: { not: 'ENTREGADO' },
                 },
               });
               if (abiertas === 0) {
@@ -328,28 +329,15 @@ export async function checkout(
             }
           }
 
-          // 9) Cerrar comandas abiertas de todo el grupo y liberar/desacoplar.
+          // 9) Cerrar comandas de todo el grupo y liberar/desacoplar.
+          // Se eliminan para que no vuelvan a aparecer como "activas" en
+          // Facturas; el histórico inmutable queda en Venta/DetalleVenta y
+          // el Kardex. Los ítems entregados por cocina también se cobran aquí.
           if (input.mesaId) {
             const mesaIds = await getMesaTreeIds(tx, tenantId, input.mesaId);
-            const comandas = await tx.comanda.findMany({
-              where: {
-                tenantId,
-                mesaId: { in: mesaIds },
-                estado: { not: 'ENTREGADO' },
-              },
-              select: { id: true },
+            await tx.comanda.deleteMany({
+              where: { tenantId, mesaId: { in: mesaIds } },
             });
-            if (comandas.length > 0) {
-              const ids = comandas.map((comanda) => comanda.id);
-              await tx.comanda.updateMany({
-                where: { id: { in: ids } },
-                data: { estado: 'ENTREGADO' },
-              });
-              await tx.detalleComanda.updateMany({
-                where: { comandaId: { in: ids } },
-                data: { estado: 'ENTREGADO' },
-              });
-            }
 
             await detachMesaTree(tx, tenantId, input.mesaId);
           }

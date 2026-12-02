@@ -25,7 +25,7 @@ npm run db:deploy
 npm run db:seed
 
 # 4. Frontend (:3000) + API (:3001)
-npm run dev:all
+npm run dev
 ```
 
 Abre **http://localhost:3000**. El API queda en **http://localhost:3001** y Vite
@@ -38,9 +38,10 @@ tenant por defecto.
 
 | Script | Descripción |
 |---|---|
-| `npm run dev` | Solo frontend (Vite :3000) |
+| `npm run dev` | Frontend (:3000) + API (:3001) en paralelo |
+| `npm run dev:web` | Solo frontend (Vite :3000) |
 | `npm run dev:api` | Solo API (:3001, watch) |
-| `npm run dev:all` | Frontend + API en paralelo |
+| `npm run dev:all` | Alias de `npm run dev` |
 | `npm run build` | Build de producción del frontend |
 | `npm run lint` | Typecheck (`tsc --noEmit`) |
 | `npm run db:migrate` | Migraciones en desarrollo |
@@ -49,7 +50,7 @@ tenant por defecto.
 | `npm run db:studio` | Prisma Studio |
 | `npm run test:smoke` | Smoke test end-to-end del backend |
 | `npm run test:e2e` | E2E local-first: offline → cola → reconexión → cobro |
-| `npm run test:pages` | Render de los 6 módulos con datos reales |
+| `npm run test:pages` | Render de los 7 módulos con datos reales |
 | `npm run deploy:vercel` | Deploy del frontend + API en Vercel |
 | `npm run deploy:firebase` | Build + deploy de Firebase Hosting/Firestore |
 

@@ -39,7 +39,7 @@ async function main() {
       const usuarios = [
         { id: ADMIN_ID, nombre: 'Ana Admin', rol: 'ADMIN' as const, pinHash: null },
         { id: CAJERO_ID, nombre: 'Carla Cajera', rol: 'CAJERO' as const, pinHash: null },
-        { id: MOZO_ID, nombre: 'Javier Mozo', rol: 'MOZO' as const, pinHash: null },
+        { id: MOZO_ID, nombre: 'Hector Q.', rol: 'MOZO' as const, pinHash: null },
         { id: COCINA_ID, nombre: 'Mario Cocina', rol: 'COCINA' as const, pinHash: null },
       ];
       for (const u of usuarios) {
@@ -198,7 +198,7 @@ async function main() {
   console.log('✅ Seed completado.');
   console.log(`   Tenant : ${TENANT_ID}`);
   console.log(`   Caja   : ${CAJA_ID} (ABIERTA)`);
-  console.log('   Usuarios: Ana Admin, Carla Cajera, Javier Mozo, Mario Cocina');
+  console.log('   Usuarios: Ana Admin, Carla Cajera, Hector Q., Mario Cocina');
 }
 
 main()

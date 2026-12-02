@@ -3,6 +3,7 @@ import { ModuleId } from '../types/pos';
 import {
   ChameleonLogo,
   IconAjustes,
+  IconCaja,
   IconCocina,
   IconComandar,
   IconDashboard,
@@ -69,6 +70,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Facturas',
       icon: <IconFacturas className="w-4 h-4 shrink-0" />,
       count: pendingInvoicesCount,
+    },
+    {
+      id: 'caja',
+      label: 'Caja',
+      icon: <IconCaja className="w-4 h-4 shrink-0" />,
     },
   ];
 

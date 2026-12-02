@@ -36,15 +36,6 @@ export function artworkDePlato(nombre: string): string {
   return match ? match[1] : 'generic';
 }
 
-const CATEGORIA_POR_ID: Record<string, MenuItem['category']> = {
-  Sopas: 'sopas',
-  Ensaladas: 'ensaladas',
-  Pastas: 'pastas',
-  Panadería: 'panaderia',
-  Bebidas: 'bebidas',
-  Postres: 'postres',
-};
-
 export function platoAMenuItem(
   plato: ApiPlato,
   categorias: ApiCategoria[],
@@ -55,7 +46,7 @@ export function platoAMenuItem(
     name: plato.nombre,
     description: '',
     price: Number(plato.precio),
-    category: CATEGORIA_POR_ID[categoria?.nombre ?? ''] ?? 'sopas',
+    category: categoria?.nombre ?? 'Sin categoría',
     artworkKey: artworkDePlato(plato.nombre),
     available: plato.disponible,
     prepMinutes: plato.areaDestino === 'BAR' ? 3 : 12,

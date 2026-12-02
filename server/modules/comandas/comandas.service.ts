@@ -156,9 +156,9 @@ export async function listarComandas(
   return prisma.comanda.findMany({
     where: {
       tenantId,
-      ...(filtros.estado
-        ? { estado: filtros.estado }
-        : { estado: { not: 'ENTREGADO' } }),
+      // Una comanda ENTREGADA por cocina sigue viva hasta que se cobra:
+      // "entregado" describe el KDS, no el estado de pago.
+      ...(filtros.estado ? { estado: filtros.estado } : {}),
       ...(filtros.area ? { detalles: { some: { plato: { areaDestino: filtros.area } } } } : {}),
     },
     orderBy: { creadaEn: 'asc' },

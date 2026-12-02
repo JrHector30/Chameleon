@@ -439,11 +439,11 @@ export const INITIAL_SETTINGS: RestaurantSettings = {
   taxId: 'CHM-890412-POS',
   address: 'Av. Reforma Norte 418, Piso 1',
   phone: '+52 55 4120 8900',
-  currencySymbol: '$',
-  taxRate: 10,
+  currencySymbol: 'S/',
+  taxRate: 18,
   autoPrintReceipt: false,
   kitchenSoundAlert: true,
-  defaultWaiter: 'Javier K.',
+  defaultWaiter: 'Hector Q.',
 };
 
 export const HOURLY_SALES_BASELINE = [

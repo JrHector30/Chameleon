@@ -12,19 +12,51 @@ import {
   IconPrint,
   IconSearch,
 } from './icons/PosIcons';
+import type { MetodoPagoApi } from '../types/api';
+
+export interface ActiveOrderSummary {
+  mesaId: string;
+  numero: number;
+  mozo: string;
+  comandas: number;
+  items: number;
+  total: number;
+  estado: string;
+  creadaEn: string;
+}
 
 interface FacturasViewProps {
   invoices: Invoice[];
+  activeOrders: ActiveOrderSummary[];
   settings: RestaurantSettings;
+  sending?: boolean;
+  onCheckoutMesa: (mesaId: string, metodo: MetodoPagoApi) => Promise<void> | void;
   onUpdateInvoiceStatus: (invoiceId: string, status: InvoiceStatus) => void;
 }
+
+const ESTADO_COMANDA: Record<string, string> = {
+  PENDIENTE: 'Pendiente',
+  PREPARANDO: 'En cocina',
+  LISTO: 'Listo',
+  ENTREGADO: 'Entregado',
+};
+
+const METODOS_COBRO: Array<{ id: MetodoPagoApi; label: string }> = [
+  { id: 'EFECTIVO', label: 'Efectivo' },
+  { id: 'TARJETA', label: 'Tarjeta' },
+  { id: 'YAPE', label: 'Yape' },
+  { id: 'PLIN', label: 'Plin' },
+];
 
 type StatusFilter = 'todas' | InvoiceStatus;
 type PaymentFilter = 'todos' | PaymentMethod;
 
 export const FacturasView: React.FC<FacturasViewProps> = ({
   invoices,
+  activeOrders,
   settings,
+  sending = false,
+  onCheckoutMesa,
   onUpdateInvoiceStatus,
 }) => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('todas');
@@ -34,6 +66,7 @@ export const FacturasView: React.FC<FacturasViewProps> = ({
     invoices[0]?.id ?? ''
   );
   const [printMessage, setPrintMessage] = useState<string | null>(null);
+  const [cobrandoMesa, setCobrandoMesa] = useState<string | null>(null);
 
   const filteredInvoices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -67,6 +100,11 @@ export const FacturasView: React.FC<FacturasViewProps> = ({
       .reduce((acc, i) => acc + i.total, 0);
     return { paid, pending };
   }, [invoices]);
+
+  const activeTotal = useMemo(
+    () => activeOrders.reduce((acc, orden) => acc + orden.total, 0),
+    [activeOrders],
+  );
 
   const formatMoney = (val: number) =>
     `${settings.currencySymbol}${val.toFixed(2)}`;
@@ -135,7 +173,8 @@ export const FacturasView: React.FC<FacturasViewProps> = ({
               Facturas
             </h1>
             <p className="text-[13px] text-[#7a7a7a] tabular-nums hidden md:block">
-              Cobrado: {formatMoney(summary.paid)} · Por cobrar: {formatMoney(summary.pending)}
+              Cobrado: {formatMoney(summary.paid)} · Comandas activas:{' '}
+              {formatMoney(activeTotal)}
             </p>
           </div>
 
@@ -164,6 +203,106 @@ export const FacturasView: React.FC<FacturasViewProps> = ({
 
         {/* Filters & Table */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4 pos-scroll-y">
+          {/* Comandas activas: cobrar desde aquí sin volver al salón */}
+          <div className="bg-[#000000] text-[#ffffff] rounded-2xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-[15px] font-semibold">Por cobrar</h2>
+                <p className="text-[12px] text-[#a3a3a3] mt-0.5">
+                  Comandas abiertas por mesa. Al cobrar, la mesa queda libre.
+                </p>
+              </div>
+              <span className="text-[12.5px] text-[#a3a3a3] tabular-nums">
+                {activeOrders.length} mesa{activeOrders.length === 1 ? '' : 's'} ·{' '}
+                {formatMoney(activeTotal)}
+              </span>
+            </div>
+
+            {activeOrders.length === 0 ? (
+              <div className="rounded-2xl bg-[#121212] px-4 py-6 text-center">
+                <p className="text-[13.5px] font-medium text-[#ffffff]">
+                  No hay comandas pendientes de cobro
+                </p>
+                <p className="text-[12px] text-[#8f8f8f] mt-1">
+                  Envía una orden desde Comandar y aparecerá aquí.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                {activeOrders.map((orden) => {
+                  const cobrando = cobrandoMesa === orden.mesaId;
+                  return (
+                    <div
+                      key={orden.mesaId}
+                      className="rounded-2xl bg-[#121212] border border-[#2a2a2a] p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[14px] font-semibold text-[#ffffff]">
+                            Mesa {orden.numero}
+                            <span className="ml-2 text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#2a2a2a] text-[#d4d4d4] align-middle">
+                              {ESTADO_COMANDA[orden.estado] ?? orden.estado}
+                            </span>
+                          </p>
+                          <p className="text-[12px] text-[#9a9a9a] mt-0.5">
+                            {orden.mozo || 'Sin mozo'} · {orden.comandas} comanda
+                            {orden.comandas === 1 ? '' : 's'} · {orden.items} ítem
+                            {orden.items === 1 ? '' : 's'}
+                          </p>
+                        </div>
+                        <span className="text-[15px] font-semibold text-[#ffffff] tabular-nums shrink-0">
+                          {formatMoney(orden.total)}
+                        </span>
+                      </div>
+
+                      {cobrando ? (
+                        <div className="mt-3">
+                          <p className="text-[11.5px] text-[#a3a3a3] mb-2">
+                            ¿Con qué método de pago?
+                          </p>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {METODOS_COBRO.map((metodo) => (
+                              <button
+                                key={metodo.id}
+                                type="button"
+                                disabled={sending}
+                                onClick={() => {
+                                  void Promise.resolve(
+                                    onCheckoutMesa(orden.mesaId, metodo.id),
+                                  ).finally(() => setCobrandoMesa(null));
+                                }}
+                                className="py-2 rounded-lg bg-[#ffffff] text-[#000000] text-[12px] font-semibold hover:bg-[#eaeaea] transition-colors disabled:opacity-50"
+                              >
+                                {metodo.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mt-3 flex items-center justify-between gap-3">
+                          <span className="text-[11.5px] text-[#8f8f8f]">
+                            {new Date(orden.creadaEn).toLocaleTimeString('es-PE', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() => setCobrandoMesa(orden.mesaId)}
+                            className="px-4 py-2 rounded-xl bg-[#ffffff] text-[#000000] text-[12.5px] font-semibold hover:bg-[#eaeaea] transition-colors disabled:opacity-50"
+                          >
+                            Cobrar cuenta
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Filter Controls Bar */}
           <div className="bg-[#ffffff] rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 bg-[#f3f3f3] p-1 rounded-xl">

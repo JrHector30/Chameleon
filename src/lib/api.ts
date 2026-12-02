@@ -1,5 +1,7 @@
 import type {
   ApiBootstrap,
+  ApiCajaResumen,
+  ApiCategoria,
   ApiComanda,
   ApiLoteKds,
   ApiMesa,
@@ -180,6 +182,57 @@ export const api = {
     }),
 
   platos: () => request<{ platos: ApiPlato[] }>('/platos'),
+
+  categorias: () => request<{ categorias: ApiCategoria[] }>('/categorias'),
+
+  crearCategoria: (payload: { nombre: string; orden?: number }) =>
+    request<{ categoria: ApiCategoria }>('/categorias', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  actualizarCategoria: (
+    id: string,
+    payload: Partial<{ nombre: string; orden: number }>,
+  ) =>
+    request<{ categoria: ApiCategoria }>(`/categorias/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  eliminarCategoria: (id: string) =>
+    request<null>(`/categorias/${id}`, { method: 'DELETE' }),
+
+  cajaActual: () => request<{ caja: ApiCajaResumen | null }>('/caja/actual'),
+
+  cajas: () => request<{ cajas: ApiCajaResumen[] }>('/caja'),
+
+  cajaDetalle: (id: string) => request<{ caja: ApiCajaResumen }>(`/caja/${id}`),
+
+  abrirCaja: (payload: { montoApertura: number | string; usuarioId?: string }) =>
+    request<{ caja: ApiCajaResumen }>('/caja/abrir', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  cerrarCaja: (id: string, payload: { montoCierre?: number | string }) =>
+    request<{ caja: ApiCajaResumen }>(`/caja/${id}/cerrar`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  registrarMovimientoCaja: (
+    id: string,
+    payload: {
+      tipo: 'INGRESO' | 'EGRESO';
+      monto: number | string;
+      descripcion?: string;
+    },
+  ) =>
+    request<{ caja: ApiCajaResumen }>(`/caja/${id}/movimientos`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   health: () =>
     request<{ status: string; db: string; timestamp: string }>('/health'),
