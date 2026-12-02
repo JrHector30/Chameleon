@@ -1,0 +1,557 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { AjustesView } from './components/AjustesView';
+import { CocinaView } from './components/CocinaView';
+import { ComandarView } from './components/ComandarView';
+import { DashboardView } from './components/DashboardView';
+import { FacturasView } from './components/FacturasView';
+import { SalonView } from './components/SalonView';
+import { Sidebar } from './components/Sidebar';
+import { IconCheck } from './components/icons/PosIcons';
+import { OperacionProvider, useOperacion } from './context/OperacionContext';
+import {
+  INITIAL_SETTINGS,
+} from './data/initialData';
+import { api, mensajeError } from './lib/api';
+import {
+  comandaAKitchenOrder,
+  mesaATableInfo,
+  platoAMenuItem,
+  ventaAInvoice,
+} from './lib/pos-mapping';
+import type { ApiPlato, CartItem, MetodoPagoApi } from './types/api';
+import {
+  InvoiceStatus,
+  MenuItem,
+  ModuleId,
+  RestaurantSettings,
+} from './types/pos';
+
+export default function App() {
+  return (
+    <OperacionProvider>
+      <PosApp />
+    </OperacionProvider>
+  );
+}
+
+const MODULOS: ModuleId[] = [
+  'dashboard',
+  'salon',
+  'comandar',
+  'cocina',
+  'facturas',
+  'ajustes',
+];
+
+/** Permite abrir una vista directamente: /?modulo=cocina */
+function moduloInicial(): ModuleId {
+  if (typeof window === 'undefined') return 'salon';
+  const param = new URLSearchParams(window.location.search).get('modulo');
+  return MODULOS.includes(param as ModuleId) ? (param as ModuleId) : 'salon';
+}
+
+function PosApp() {
+  const {
+    bootstrap,
+    mesas,
+    comandas,
+    ventas,
+    loading,
+    error,
+    socketConnected,
+    online,
+    sync,
+    crearComanda,
+    crearMesa,
+    checkoutMesa,
+    refresh,
+    reintentarSincronizacion,
+    descargarDatos,
+    limpiarDatosLocales,
+  } = useOperacion();
+
+  const [activeModule, setActiveModule] = useState<ModuleId>(moduloInicial);
+  const [selectedMesaId, setSelectedMesaId] = useState<string | null>(null);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [customerName, setCustomerName] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<MetodoPagoApi>('EFECTIVO');
+  const [sending, setSending] = useState(false);
+
+  // Ajustes de la terminal (marca, moneda, impresión).
+  const [settings, setSettings] = useState<RestaurantSettings>(INITIAL_SETTINGS);
+  const [invoiceOverrides, setInvoiceOverrides] = useState<
+    Record<string, InvoiceStatus>
+  >({});
+
+  const [toast, setToast] = useState<{ title: string; subtitle: string } | null>(null);
+  const [infoModal, setInfoModal] = useState<'ayuda' | 'soporte' | 'legal' | null>(null);
+
+  const showToast = (title: string, subtitle: string) => {
+    setToast({ title, subtitle });
+    window.setTimeout(() => {
+      setToast((prev) => (prev?.title === title ? null : prev));
+    }, 3800);
+  };
+
+  // Mesa inicial: la primera ocupada o la primera del salón.
+  useEffect(() => {
+    if (mesas.length === 0) return;
+    if (selectedMesaId && mesas.some((mesa) => mesa.id === selectedMesaId)) return;
+    const ocupada = mesas.find((mesa) => mesa.estado !== 'LIBRE');
+    setSelectedMesaId((ocupada ?? mesas[0]).id);
+  }, [mesas, selectedMesaId]);
+
+  // Datos del restaurante desde el backend.
+  useEffect(() => {
+    if (!bootstrap) return;
+    setSettings((prev) => ({
+      ...prev,
+      businessName: bootstrap.tenant.nombre,
+      defaultWaiter: bootstrap.mozo?.nombre ?? prev.defaultWaiter,
+    }));
+    if (bootstrap.mozo && !customerName) {
+      setCustomerName(bootstrap.mozo.nombre);
+    }
+  }, [bootstrap, customerName]);
+
+  const selectedMesa = useMemo(
+    () => mesas.find((mesa) => mesa.id === selectedMesaId) ?? null,
+    [mesas, selectedMesaId],
+  );
+
+  /** Mesas que forman el grupo (raíz + hijas) de la mesa seleccionada. */
+  const grupoIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!selectedMesa) return ids;
+    const raiz = selectedMesa.mesaPadreId
+      ? mesas.find((mesa) => mesa.id === selectedMesa.mesaPadreId) ?? selectedMesa
+      : selectedMesa;
+    ids.add(raiz.id);
+    raiz.mesasHijas.forEach((hija) => ids.add(hija.id));
+    return ids;
+  }, [selectedMesa, mesas]);
+
+  const existingComandas = useMemo(
+    () => comandas.filter((comanda) => grupoIds.has(comanda.mesaId)),
+    [comandas, grupoIds],
+  );
+
+  const existingItems = useMemo(
+    () =>
+      existingComandas.flatMap((comanda) =>
+        comanda.detalles.map((detalle) => ({
+          id: detalle.id,
+          nombre: detalle.plato.nombre,
+          cantidad: detalle.cantidad,
+          precio: Number(detalle.precioUnitario),
+          estado: detalle.estado,
+        })),
+      ),
+    [existingComandas],
+  );
+
+  const existingTotal = useMemo(
+    () =>
+      Math.round(
+        existingItems.reduce((acc, item) => acc + item.precio * item.cantidad, 0) * 100,
+      ) / 100,
+    [existingItems],
+  );
+
+  const handleSelectMesa = (mesaId: string) => {
+    if (mesaId !== selectedMesaId) setCart([]);
+    setSelectedMesaId(mesaId);
+  };
+
+  const handleUpdateQuantity = (plato: ApiPlato, delta: number) => {
+    setCart((prev) => {
+      const existing = prev.find((item) => item.platoId === plato.id);
+      if (!existing) {
+        if (delta <= 0) return prev;
+        return [
+          ...prev,
+          {
+            platoId: plato.id,
+            nombre: plato.nombre,
+            precio: Number(plato.precio),
+            cantidad: delta,
+            areaDestino: plato.areaDestino,
+          },
+        ];
+      }
+      const cantidad = existing.cantidad + delta;
+      if (cantidad <= 0) return prev.filter((item) => item.platoId !== plato.id);
+      return prev.map((item) =>
+        item.platoId === plato.id ? { ...item, cantidad } : item,
+      );
+    });
+  };
+
+  const handleUpdateOrderItemQty = (platoId: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.platoId === platoId ? { ...item, cantidad: item.cantidad + delta } : item,
+        )
+        .filter((item) => item.cantidad > 0),
+    );
+  };
+
+  const handleUpdateOrderItemNote = (platoId: string, nota: string) => {
+    setCart((prev) =>
+      prev.map((item) => (item.platoId === platoId ? { ...item, notas: nota } : item)),
+    );
+  };
+
+  const handlePlaceOrder = async () => {
+    if (!selectedMesaId || cart.length === 0 || sending) return;
+    setSending(true);
+    try {
+      await crearComanda({
+        mesaId: selectedMesaId,
+        items: cart.map((item) => ({
+          platoId: item.platoId,
+          cantidad: item.cantidad,
+          notas: item.notas?.trim() || undefined,
+        })),
+      });
+      const unidades = cart.reduce((acc, item) => acc + item.cantidad, 0);
+      showToast(
+        'Comanda enviada a producción',
+        `Mesa ${selectedMesa?.numero ?? ''} · ${unidades} ítems despachados al KDS.`,
+      );
+      setCart([]);
+    } catch (caught) {
+      showToast('No se pudo enviar la comanda', mensajeError(caught));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleCheckout = async () => {
+    if (!selectedMesaId || sending) return;
+    setSending(true);
+    try {
+      const venta = await checkoutMesa(selectedMesaId, paymentMethod);
+      showToast(
+        'Mesa cobrada',
+        `Venta ${venta.id.slice(0, 8)} · $${Number(venta.total).toFixed(2)} (${paymentMethod}).`,
+      );
+      setCart([]);
+    } catch (caught) {
+      showToast('Cobro rechazado', mensajeError(caught));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleOpenComandar = (mesaId: string) => {
+    handleSelectMesa(mesaId);
+    setActiveModule('comandar');
+  };
+
+  const handleGoToComandar = (tableNum?: number) => {
+    if (typeof tableNum === 'number') {
+      const mesa = mesas.find((item) => item.numero === tableNum);
+      if (mesa) handleSelectMesa(mesa.id);
+    }
+    setActiveModule('comandar');
+  };
+
+  const handleUpdateInvoiceStatus = (invoiceId: string, status: InvoiceStatus) => {
+    setInvoiceOverrides((prev) => ({ ...prev, [invoiceId]: status }));
+    showToast('Factura actualizada', 'El cambio se guardó en esta terminal.');
+  };
+
+  const handleToggleMenuItemAvailability = async (id: string) => {
+    const plato = bootstrap?.platos.find((item) => item.id === id);
+    if (!plato) return;
+    try {
+      await api.actualizarPlato(id, { disponible: !plato.disponible });
+      await refresh();
+      showToast(
+        plato.disponible ? 'Plato agotado' : 'Plato disponible',
+        `${plato.nombre} se actualizó en la carta.`,
+      );
+    } catch (caught) {
+      showToast('No se pudo actualizar el plato', mensajeError(caught));
+    }
+  };
+
+  const handleUpdateMenuItemPrice = async (id: string, nextPrice: number) => {
+    try {
+      await api.actualizarPlato(id, { precio: nextPrice });
+      await refresh();
+      showToast('Precio actualizado', `Nuevo precio: $${nextPrice.toFixed(2)}.`);
+    } catch (caught) {
+      showToast('No se pudo actualizar el precio', mensajeError(caught));
+    }
+  };
+
+  const CATEGORIA_POR_UI: Record<MenuItem['category'], string> = {
+    sopas: 'Sopas',
+    ensaladas: 'Ensaladas',
+    pastas: 'Pastas',
+    panaderia: 'Panadería',
+    bebidas: 'Bebidas',
+    postres: 'Postres',
+  };
+
+  const handleAddMenuItem = async (newItem: MenuItem) => {
+    const nombreCategoria = CATEGORIA_POR_UI[newItem.category];
+    const categoria = bootstrap?.categorias.find(
+      (item) => item.nombre.toLowerCase() === nombreCategoria.toLowerCase(),
+    );
+    if (!categoria) {
+      showToast('No se pudo crear el plato', 'La categoría no está disponible.');
+      return;
+    }
+
+    try {
+      await api.crearPlato({
+        nombre: newItem.name,
+        precio: newItem.price,
+        categoriaId: categoria.id,
+        areaDestino: newItem.category === 'bebidas' ? 'BAR' : 'COCINA',
+        disponible: newItem.available,
+      });
+      await refresh();
+      showToast('Plato añadido a la carta', `${newItem.name} ya está disponible en Comandar.`);
+    } catch (caught) {
+      showToast('No se pudo crear el plato', mensajeError(caught));
+    }
+  };
+
+  const handleAddTable = async () => {
+    try {
+      const mesa = await crearMesa(4);
+      showToast('Mesa creada', `Mesa ${mesa.numero} disponible en el salón.`);
+    } catch (caught) {
+      showToast('No se pudo crear la mesa', mensajeError(caught));
+    }
+  };
+
+  const handleResetDemoData = () => {
+    setSettings(INITIAL_SETTINGS);
+    setInvoiceOverrides({});
+    setCart([]);
+    showToast('Preferencias restablecidas', 'La configuración local volvió a los valores iniciales.');
+  };
+
+  const tablesUi = useMemo(() => mesas.map(mesaATableInfo), [mesas]);
+
+  const menuUi = useMemo<MenuItem[]>(
+    () =>
+      (bootstrap?.platos ?? []).map((plato) =>
+        platoAMenuItem(plato, bootstrap?.categorias ?? []),
+      ),
+    [bootstrap],
+  );
+
+  const invoicesUi = useMemo(
+    () =>
+      ventas.map((venta) => {
+        const invoice = ventaAInvoice(venta, settings.taxRate);
+        const override = invoiceOverrides[invoice.id];
+        return override ? { ...invoice, status: override } : invoice;
+      }),
+    [ventas, settings.taxRate, invoiceOverrides],
+  );
+
+  const kitchenOrdersUi = useMemo(
+    () => comandas.map(comandaAKitchenOrder),
+    [comandas],
+  );
+
+  const activeKitchenCount = useMemo(
+    () => comandas.filter((comanda) => comanda.estado !== 'ENTREGADO').length,
+    [comandas],
+  );
+
+  const pendingInvoicesCount = useMemo(
+    () => mesas.filter((mesa) => mesa.estado !== 'LIBRE').length,
+    [mesas],
+  );
+
+  return (
+    <div className="h-screen w-screen overflow-hidden flex bg-[#f5f5f5] text-[#000000]">
+      <Sidebar
+        activeModule={activeModule}
+        onSelectModule={setActiveModule}
+        activeKitchenCount={activeKitchenCount}
+        pendingInvoicesCount={pendingInvoicesCount}
+        socketConnected={socketConnected}
+        online={online}
+        syncPending={sync.pending}
+        syncFailed={sync.failed}
+        syncing={sync.syncing}
+        onSyncNow={() => void reintentarSincronizacion()}
+        onOpenInfoModal={(topic) => setInfoModal(topic)}
+      />
+
+      <main className="flex-1 min-w-0 h-full flex overflow-hidden">
+        {activeModule === 'salon' && (
+          <SalonView onOpenComandar={handleOpenComandar} onToast={showToast} />
+        )}
+
+        {activeModule === 'comandar' && (
+          <ComandarView
+            platos={bootstrap?.platos ?? []}
+            categorias={bootstrap?.categorias ?? []}
+            mesas={mesas}
+            selectedMesaId={selectedMesaId}
+            currentOrder={cart}
+            customerName={customerName}
+            paymentMethod={paymentMethod}
+            existingItems={existingItems}
+            existingTotal={existingTotal}
+            settings={settings}
+            sending={sending}
+            onSelectMesa={handleSelectMesa}
+            onChangeCustomerName={setCustomerName}
+            onSelectPaymentMethod={setPaymentMethod}
+            onUpdateQuantity={handleUpdateQuantity}
+            onUpdateOrderItemQty={handleUpdateOrderItemQty}
+            onUpdateOrderItemNote={handleUpdateOrderItemNote}
+            onClearOrder={() => setCart([])}
+            onPlaceOrder={() => void handlePlaceOrder()}
+            onCheckout={() => void handleCheckout()}
+          />
+        )}
+
+        {activeModule === 'dashboard' && (
+          <DashboardView
+            invoices={invoicesUi}
+            kitchenOrders={kitchenOrdersUi}
+            tables={tablesUi}
+            menuItems={menuUi}
+            settings={settings}
+            onGoToComandar={handleGoToComandar}
+          />
+        )}
+
+        {activeModule === 'cocina' && <CocinaView onToast={showToast} />}
+
+        {activeModule === 'facturas' && (
+          <FacturasView
+            invoices={invoicesUi}
+            settings={settings}
+            onUpdateInvoiceStatus={handleUpdateInvoiceStatus}
+          />
+        )}
+
+        {activeModule === 'ajustes' && (
+          <AjustesView
+            settings={settings}
+            menuItems={menuUi}
+            tables={tablesUi}
+            online={online}
+            socketConnected={socketConnected}
+            syncPending={sync.pending}
+            syncFailed={sync.failed}
+            syncing={sync.syncing}
+            lastSyncAt={sync.lastSyncAt}
+            onRetrySync={() => void reintentarSincronizacion()}
+            onDownloadData={() => void descargarDatos()}
+            onClearLocal={() => void limpiarDatosLocales()}
+            onSaveSettings={(next) => {
+              setSettings(next);
+              showToast('Ajustes guardados', 'Los cambios se aplicaron en todo el sistema.');
+            }}
+            onToggleMenuItemAvailability={handleToggleMenuItemAvailability}
+            onUpdateMenuItemPrice={handleUpdateMenuItemPrice}
+            onAddMenuItem={handleAddMenuItem}
+            onAddTable={() => void handleAddTable()}
+            onResetDemoData={handleResetDemoData}
+          />
+        )}
+      </main>
+
+      {/* Estado de carga / conexión */}
+      {(loading || (error && !online)) && (
+        <div className="fixed top-4 right-4 z-50 max-w-sm">
+          {loading ? (
+            <div className="bg-[#000000] text-[#ffffff] rounded-xl px-4 py-2.5 text-[12.5px] shadow-lg">
+              Abriendo terminal local…
+            </div>
+          ) : (
+            <div className="bg-[#ffffff] border border-[#e5e5e5] rounded-xl px-4 py-3 text-[12.5px] shadow-lg">
+              <p className="font-semibold text-[#000000]">Trabajando sin conexión</p>
+              <p className="text-[#7a7a7a] mt-0.5">
+                {sync.pending > 0
+                  ? `${sync.pending} operación(es) en cola; se enviarán al reconectar.`
+                  : 'Los datos se guardan en esta terminal.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => void reintentarSincronizacion()}
+                className="mt-2 px-3 py-1.5 rounded-lg bg-[#000000] text-[#ffffff] text-[11.5px] font-semibold hover:bg-[#2d2d2d]"
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Toast monocromático */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#000000] text-[#ffffff] border border-[#2d2d2d] rounded-2xl px-5 py-3.5 shadow-xl flex items-center gap-3.5 max-w-[92vw]"
+        >
+          <span className="w-7 h-7 rounded-full bg-[#ffffff] text-[#000000] flex items-center justify-center shrink-0">
+            <IconCheck className="w-4 h-4" />
+          </span>
+          <div>
+            <p className="text-[13.5px] font-semibold leading-tight">{toast.title}</p>
+            <p className="text-[12px] text-[#a3a3a3] mt-0.5">{toast.subtitle}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Modal informativo del sidebar */}
+      {infoModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setInfoModal(null)}
+        >
+          <div
+            className="bg-[#ffffff] text-[#000000] rounded-2xl max-w-md w-full p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 className="text-[18px] font-semibold">
+              {infoModal === 'ayuda'
+                ? 'Centro de ayuda — Chameleon POS'
+                : infoModal === 'soporte'
+                ? 'Soporte Técnico'
+                : 'Información Legal'}
+            </h2>
+            <p className="text-[13.5px] text-[#555555] leading-relaxed mt-3">
+              {infoModal === 'ayuda' &&
+                'El Salón muestra el estado de las mesas en tiempo real. Desde Comandar envías la comanda al KDS; desde el Salón puedes unir mesas y cobrar el consumo completo con pago atómico.'}
+              {infoModal === 'soporte' &&
+                `Para asistencia operativa o calibración de impresoras térmicas de ${settings.businessName}, comunícate al ${settings.phone} o escribe a soporte@chameleonpos.com.`}
+              {infoModal === 'legal' &&
+                `${settings.legalName} · NIF ${settings.taxId}. Chameleon y Chameleon POS son marcas registradas © 2026.`}
+            </p>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setInfoModal(null)}
+                className="px-5 py-2.5 rounded-xl bg-[#000000] text-[#ffffff] text-[13px] font-semibold hover:bg-[#2d2d2d] transition-colors"
+              >
+                Entendido
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,443 @@
+// Chameleon POS — Núcleo transaccional (MVP)
+// Fase 1: modelado de datos.
+//
+// Principios:
+//  - Todo id es UUID (v4). El cliente puede generarlo y enviarlo: la PK es la
+//    garantía de idempotencia en la sincronización local-first.
+//  - El dinero usa Decimal (nunca Float).
+//  - Los saldos de stock (Insumo.stockActual) son la fuente de verdad rápida;
+//    MovimientoStock es el Kardex inmutable de auditoría.
+//  - tenantId en toda entidad raíz para aislamiento multi-tenant.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────
+
+enum RolUsuario {
+  ADMIN
+  CAJERO
+  MOZO
+  COCINA
+}
+
+enum EstadoMesa {
+  LIBRE
+  OCUPADA
+  PAGANDO
+}
+
+enum AreaDestino {
+  BAR
+  COCINA
+}
+
+enum UnidadMedida {
+  KG
+  LT
+  UNID
+}
+
+enum EstadoComanda {
+  PENDIENTE
+  PREPARANDO
+  LISTO
+  ENTREGADO
+}
+
+enum MetodoPago {
+  EFECTIVO
+  YAPE
+  PLIN
+  TARJETA
+}
+
+enum EstadoCaja {
+  ABIERTA
+  CERRADA
+}
+
+enum TipoMovimientoCaja {
+  APERTURA
+  VENTA
+  INGRESO
+  EGRESO
+  AJUSTE
+  CIERRE
+}
+
+enum TipoMovimientoStock {
+  VENTA
+  COMPRA
+  AJUSTE
+  MERMA
+  DEVOLUCION
+}
+
+enum EstadoSync {
+  PENDING
+  SYNCED
+  FAILED
+}
+
+// ─────────────────────────────────────────────────────────────
+// Tenant & Usuarios
+// ─────────────────────────────────────────────────────────────
+
+model Tenant {
+  id        String   @id @default(uuid()) @db.Uuid
+  nombre    String
+  ruc       String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  usuarios         Usuario[]
+  mesas            Mesa[]
+  categorias       Categoria[]
+  platos           Plato[]
+  insumos          Insumo[]
+  comandas         Comanda[]
+  ventas           Venta[]
+  cajas            CajaTurno[]
+  movimientosStock MovimientoStock[]
+  syncQueue        SyncQueue[]
+
+  @@map("tenants")
+}
+
+model Usuario {
+  id        String     @id @default(uuid()) @db.Uuid
+  tenantId  String     @db.Uuid
+  nombre    String
+  // PIN de operación (4-6 dígitos) hasheado con bcrypt/argon2. Nunca en claro.
+  pinHash   String?
+  rol       RolUsuario
+  activo    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  comandas        Comanda[]
+  ventas          Venta[]
+  cajas           CajaTurno[]
+  movimientosCaja MovimientoCaja[]
+
+  @@unique([tenantId, nombre])
+  @@index([tenantId, rol, activo])
+  @@map("usuarios")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Salón
+// ─────────────────────────────────────────────────────────────
+
+model Mesa {
+  id          String     @id @default(uuid()) @db.Uuid
+  tenantId    String     @db.Uuid
+  numero      Int
+  capacidad   Int        @default(4)
+  estado      EstadoMesa @default(LIBRE)
+  // Unión de mesas: las mesas hijas apuntan a la mesa padre (raíz).
+  mesaPadreId String?    @db.Uuid
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  mesaPadre  Mesa?  @relation("UnionMesas", fields: [mesaPadreId], references: [id], onDelete: SetNull)
+  mesasHijas Mesa[] @relation("UnionMesas")
+
+  comandas Comanda[]
+  ventas   Venta[]
+
+  @@unique([tenantId, numero])
+  @@index([tenantId, estado])
+  @@index([mesaPadreId])
+  @@map("mesas")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Carta & Inventario
+// ─────────────────────────────────────────────────────────────
+
+model Categoria {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  nombre    String
+  orden     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  platos Plato[]
+
+  @@unique([tenantId, nombre])
+  @@index([tenantId, orden])
+  @@map("categorias")
+}
+
+model Plato {
+  id          String      @id @default(uuid()) @db.Uuid
+  tenantId    String      @db.Uuid
+  categoriaId String      @db.Uuid
+  nombre      String
+  precio      Decimal     @db.Decimal(10, 2)
+  disponible  Boolean     @default(true)
+  areaDestino AreaDestino
+  imagenUrl   String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  categoria Categoria @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+
+  recetas         RecetaInsumo[]
+  detallesComanda DetalleComanda[]
+  detallesVenta   DetalleVenta[]
+
+  @@unique([tenantId, nombre])
+  @@index([tenantId, categoriaId, disponible])
+  @@index([tenantId, areaDestino, disponible])
+  @@map("platos")
+}
+
+model Insumo {
+  id            String       @id @default(uuid()) @db.Uuid
+  tenantId      String       @db.Uuid
+  nombre        String
+  unidadMedida  UnidadMedida
+  // Saldo actual. Decimal(12,3) soporta gramos/mililitros sin perder precisión.
+  stockActual   Decimal      @default(0) @db.Decimal(12, 3)
+  stockMinimo   Decimal      @default(0) @db.Decimal(12, 3)
+  costoUnitario Decimal      @default(0) @db.Decimal(12, 4)
+  activo        Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  recetas          RecetaInsumo[]
+  movimientosStock MovimientoStock[]
+
+  @@unique([tenantId, nombre])
+  @@index([tenantId, activo])
+  @@map("insumos")
+}
+
+// Escandallo técnico: cuánto insumo consume una unidad de un plato.
+model RecetaInsumo {
+  id                String  @id @default(uuid()) @db.Uuid
+  platoId           String  @db.Uuid
+  insumoId          String  @db.Uuid
+  cantidadRequerida Decimal @db.Decimal(12, 3)
+
+  plato  Plato  @relation(fields: [platoId], references: [id], onDelete: Cascade)
+  insumo Insumo @relation(fields: [insumoId], references: [id], onDelete: Restrict)
+
+  @@unique([platoId, insumoId])
+  @@index([insumoId])
+  @@map("receta_insumos")
+}
+
+// Kardex: libro inmutable de entradas/salidas de stock.
+model MovimientoStock {
+  id              String              @id @default(uuid()) @db.Uuid
+  tenantId        String              @db.Uuid
+  insumoId        String              @db.Uuid
+  ventaId         String?             @db.Uuid
+  tipo            TipoMovimientoStock
+  // Positivo = entrada, negativo = salida. Nunca se actualiza ni se borra.
+  cantidad        Decimal             @db.Decimal(12, 3)
+  stockResultante Decimal             @db.Decimal(12, 3)
+  costoUnitario   Decimal?            @db.Decimal(12, 4)
+  nota            String?
+  creadoEn        DateTime            @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  insumo Insumo @relation(fields: [insumoId], references: [id], onDelete: Restrict)
+  venta  Venta? @relation(fields: [ventaId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, creadoEn])
+  @@index([insumoId, creadoEn])
+  @@index([ventaId])
+  @@map("movimientos_stock")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Comandas (KDS)
+// ─────────────────────────────────────────────────────────────
+
+model Comanda {
+  // UUID v4 generado en el cliente: reintentar el envío no duplica la comanda.
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @db.Uuid
+  mesaId        String        @db.Uuid
+  mozoId        String        @db.Uuid
+  estado        EstadoComanda @default(PENDIENTE)
+  notas         String?
+  creadaEn      DateTime      @default(now())
+  actualizadaEn DateTime      @updatedAt
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  mesa     Mesa             @relation(fields: [mesaId], references: [id], onDelete: Restrict)
+  mozo     Usuario          @relation(fields: [mozoId], references: [id], onDelete: Restrict)
+  detalles DetalleComanda[]
+
+  @@index([tenantId, estado, creadaEn])
+  @@index([mesaId, estado])
+  @@map("comandas")
+}
+
+model DetalleComanda {
+  id             String        @id @default(uuid()) @db.Uuid
+  comandaId      String        @db.Uuid
+  platoId        String        @db.Uuid
+  cantidad       Int           @default(1)
+  precioUnitario Decimal       @db.Decimal(10, 2)
+  notas          String?
+  // Estado por ítem: permite que Cocina y Bar avancen por separado.
+  estado         EstadoComanda @default(PENDIENTE)
+
+  comanda Comanda @relation(fields: [comandaId], references: [id], onDelete: Cascade)
+  plato   Plato   @relation(fields: [platoId], references: [id], onDelete: Restrict)
+
+  @@index([comandaId])
+  // Agrupación de lotes del KDS: plato + estado.
+  @@index([platoId, estado])
+  @@map("detalles_comanda")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Ventas & Caja
+// ─────────────────────────────────────────────────────────────
+
+model Venta {
+  // UUID v4 del cliente → la PK deduplica el checkout en reintentos.
+  id          String     @id @default(uuid()) @db.Uuid
+  tenantId    String     @db.Uuid
+  mesaId      String?    @db.Uuid
+  mozoId      String?    @db.Uuid
+  cajaId      String     @db.Uuid
+  total       Decimal    @db.Decimal(12, 2)
+  metodoPago  MetodoPago
+  clienteDoc  String?
+  correlativo String?
+  notas       String?
+  vendidaEn   DateTime   @default(now())
+
+  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  mesa   Mesa?     @relation(fields: [mesaId], references: [id], onDelete: SetNull)
+  mozo   Usuario?  @relation(fields: [mozoId], references: [id], onDelete: SetNull)
+  caja   CajaTurno @relation(fields: [cajaId], references: [id], onDelete: Restrict)
+
+  detalles         DetalleVenta[]
+  pagos            PagoVenta[]
+  movimientosStock MovimientoStock[]
+  movimientosCaja  MovimientoCaja[]
+
+  @@unique([tenantId, correlativo])
+  @@index([tenantId, vendidaEn])
+  @@index([cajaId])
+  @@map("ventas")
+}
+
+model DetalleVenta {
+  id             String  @id @default(uuid()) @db.Uuid
+  ventaId        String  @db.Uuid
+  platoId        String  @db.Uuid
+  cantidad       Int
+  precioUnitario Decimal @db.Decimal(10, 2)
+  subtotal       Decimal @db.Decimal(12, 2)
+  notas          String?
+
+  venta Venta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  plato Plato @relation(fields: [platoId], references: [id], onDelete: Restrict)
+
+  @@index([ventaId])
+  @@index([platoId])
+  @@map("detalles_venta")
+}
+
+// Desglose de pago: permite pagos mixtos (efectivo + Yape, etc.).
+// La suma de `monto` debe igualar Venta.total (validado en la transacción).
+model PagoVenta {
+  id         String     @id @default(uuid()) @db.Uuid
+  ventaId    String     @db.Uuid
+  metodoPago MetodoPago
+  monto      Decimal    @db.Decimal(12, 2)
+  referencia String?
+
+  venta Venta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+
+  @@index([ventaId])
+  @@map("pagos_venta")
+}
+
+model CajaTurno {
+  id            String     @id @default(uuid()) @db.Uuid
+  tenantId      String     @db.Uuid
+  usuarioId     String     @db.Uuid
+  montoApertura Decimal    @db.Decimal(12, 2)
+  montoCierre   Decimal?   @db.Decimal(12, 2)
+  estado        EstadoCaja @default(ABIERTA)
+  abiertaEn     DateTime   @default(now())
+  cerradaEn     DateTime?
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  usuario     Usuario          @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  movimientos MovimientoCaja[]
+  ventas      Venta[]
+
+  @@index([tenantId, estado])
+  @@index([usuarioId, estado])
+  @@map("cajas_turno")
+}
+
+model MovimientoCaja {
+  id          String             @id @default(uuid()) @db.Uuid
+  cajaId      String             @db.Uuid
+  usuarioId   String             @db.Uuid
+  // Venta asociada. La unicidad evita duplicar el ingreso de caja si se
+  // reintenta un checkout ya confirmado.
+  ventaId     String?            @unique @db.Uuid
+  tipo        TipoMovimientoCaja
+  monto       Decimal            @db.Decimal(12, 2)
+  descripcion String?
+  creadoEn    DateTime           @default(now())
+
+  caja    CajaTurno @relation(fields: [cajaId], references: [id], onDelete: Restrict)
+  usuario Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  venta   Venta?    @relation(fields: [ventaId], references: [id], onDelete: SetNull)
+
+  @@index([cajaId, creadoEn])
+  @@index([usuarioId, creadoEn])
+  @@map("movimientos_caja")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Sincronización (espejo del syncQueue de IndexedDB)
+// ─────────────────────────────────────────────────────────────
+
+model SyncQueue {
+  id             String     @id @default(uuid()) @db.Uuid
+  tenantId       String     @db.Uuid
+  accion         String
+  payload        Json
+  syncStatus     EstadoSync @default(PENDING)
+  intentos       Int        @default(0)
+  error          String?
+  creadoEn       DateTime   @default(now())
+  sincronizadoEn DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, syncStatus, creadoEn])
+  @@map("sync_queue")
+}

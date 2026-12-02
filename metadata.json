@@ -1,0 +1,6 @@
+{
+  "name": "Chameleon POS",
+  "description": "Sistema punto de venta para restaurantes con gestión de comandas, cocina, facturas y panel de control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

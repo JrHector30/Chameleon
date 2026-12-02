@@ -1,0 +1,18 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Eventos de tiempo real por tenant. Solo usuarios autenticados (incluido
+    // el login anónimo de la terminal) pueden leerlos; la escritura queda
+    // reservada al Admin SDK del API (service account).
+    match /tenants/{tenantId}/eventos/{eventoId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // El resto de colecciones no se exponen directamente al cliente.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
