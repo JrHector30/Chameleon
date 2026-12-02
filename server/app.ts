@@ -1,15 +1,15 @@
 import process from 'node:process';
 import cors from 'cors';
 import express from 'express';
-import { tenantMiddleware } from './lib/tenant.js';
-import { errorHandler } from './middleware/error-handler.js';
-import { bootstrapRouter } from './modules/bootstrap/bootstrap.routes.js';
-import { comandasRouter } from './modules/comandas/comandas.routes.js';
-import { checkoutRouter } from './modules/checkout/checkout.routes.js';
-import { mesasRouter } from './modules/mesas/mesas.routes.js';
-import { platosRouter } from './modules/platos/platos.routes.js';
-import { ventasRouter } from './modules/ventas/ventas.routes.js';
-import { prisma } from './db.js';
+import { tenantMiddleware } from './lib/tenant.ts';
+import { errorHandler } from './middleware/error-handler.ts';
+import { bootstrapRouter } from './modules/bootstrap/bootstrap.routes.ts';
+import { comandasRouter } from './modules/comandas/comandas.routes.ts';
+import { checkoutRouter } from './modules/checkout/checkout.routes.ts';
+import { mesasRouter } from './modules/mesas/mesas.routes.ts';
+import { platosRouter } from './modules/platos/platos.routes.ts';
+import { ventasRouter } from './modules/ventas/ventas.routes.ts';
+import { prisma } from './db.ts';
 
 export function createApp() {
   const app = express();

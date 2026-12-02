@@ -2,8 +2,8 @@ import process from 'node:process';
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import type { AreaDestino } from '@prisma/client';
-import { UUID_RE } from './lib/tenant.js';
-import { publicarEvento } from './lib/event-bus.js';
+import { UUID_RE } from './lib/tenant.ts';
+import { publicarEvento } from './lib/event-bus.ts';
 
 let io: Server | null = null;
 
