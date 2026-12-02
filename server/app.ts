@@ -9,7 +9,7 @@ import { checkoutRouter } from './modules/checkout/checkout.routes';
 import { mesasRouter } from './modules/mesas/mesas.routes';
 import { platosRouter } from './modules/platos/platos.routes';
 import { ventasRouter } from './modules/ventas/ventas.routes';
-import { prisma } from './db';
+import { prisma } from './db.js';
 
 export function createApp() {
   const app = express();

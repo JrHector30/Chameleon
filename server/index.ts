@@ -1,9 +1,9 @@
 import 'dotenv/config';
 import http from 'node:http';
 import process from 'node:process';
-import { createApp } from './app';
-import { disconnectPrisma } from './db';
-import { closeRealtime, initRealtime } from './realtime';
+import { createApp } from './app.js';
+import { disconnectPrisma } from './db.js';
+import { closeRealtime, initRealtime } from './realtime.js';
 
 const app = createApp();
 const server = http.createServer(app);
