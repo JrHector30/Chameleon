@@ -159,13 +159,16 @@ function PosApp() {
       setSettings((prev) => ({
         ...prev,
         businessName: bootstrap.tenant.nombre,
-        defaultWaiter: bootstrap.mozo?.nombre ?? prev.defaultWaiter,
       }));
     }
     if (bootstrap.mozo && !customerName) {
-      setCustomerName(bootstrap.mozo.nombre);
+      // El mozo del backend identifica la comanda; el nombre visible por
+      // defecto es el configurado en la terminal (Hector Q.).
+      setCustomerName(
+        settings.defaultWaiter.trim() || bootstrap.mozo.nombre,
+      );
     }
-  }, [bootstrap, customerName]);
+  }, [bootstrap, customerName, settings.defaultWaiter]);
 
   const selectedMesa = useMemo(
     () => mesas.find((mesa) => mesa.id === selectedMesaId) ?? null,
