@@ -17,7 +17,7 @@ const ESPERADO: Record<(typeof MODULOS)[number], string[]> = {
   comandar: ['Orden Actual', 'Enviar Orden'],
   cocina: ['Cocina', 'Comandas'],
   dashboard: ['Dashboard', 'Ventas'],
-  facturas: ['Facturas', 'Total'],
+  facturas: ['Facturas', 'Exportar CSV'],
   ajustes: ['Ajustes', 'Carta'],
 };
 
