@@ -1,15 +1,16 @@
 import process from 'node:process';
 import cors from 'cors';
 import express from 'express';
-import { tenantMiddleware } from './lib/tenant.ts';
-import { errorHandler } from './middleware/error-handler.ts';
-import { bootstrapRouter } from './modules/bootstrap/bootstrap.routes.ts';
-import { comandasRouter } from './modules/comandas/comandas.routes.ts';
-import { checkoutRouter } from './modules/checkout/checkout.routes.ts';
-import { mesasRouter } from './modules/mesas/mesas.routes.ts';
-import { platosRouter } from './modules/platos/platos.routes.ts';
-import { ventasRouter } from './modules/ventas/ventas.routes.ts';
-import { prisma } from './db.ts';
+import { tenantMiddleware } from './lib/tenant.js';
+import { errorHandler } from './middleware/error-handler.js';
+import { bootstrapRouter } from './modules/bootstrap/bootstrap.routes.js';
+import { comandasRouter } from './modules/comandas/comandas.routes.js';
+import { checkoutRouter } from './modules/checkout/checkout.routes.js';
+import { mesasRouter } from './modules/mesas/mesas.routes.js';
+import { platosRouter } from './modules/platos/platos.routes.js';
+import { ventasRouter } from './modules/ventas/ventas.routes.js';
+import { prisma } from './db.js';
+import { realtimeExternoConfigurado } from './lib/event-bus.js';
 
 export function createApp() {
   const app = express();
@@ -35,6 +36,8 @@ export function createApp() {
     res.status(db === 'up' ? 200 : 503).json({
       status: db === 'up' ? 'ok' : 'degraded',
       db,
+      // En local/Socket.io vale 'socket'; en Vercel debe valer 'firestore'.
+      realtime: realtimeExternoConfigurado() ? 'firestore' : 'socket',
       timestamp: new Date().toISOString(),
     });
   });

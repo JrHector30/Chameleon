@@ -1,7 +1,7 @@
 import type { ErrorRequestHandler } from 'express';
 import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
-import { AppError } from '../lib/errors.ts';
+import { AppError } from '../lib/errors.js';
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   if (res.headersSent) {

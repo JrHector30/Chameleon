@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import type { EstadoMesa } from '@prisma/client';
-import { asyncHandler } from '../../lib/async-handler';
-import { getTenantId, UUID_RE } from '../../lib/tenant';
-import { parseBody } from '../../lib/validation';
-import { emitMesaActualizada } from '../../realtime';
-import { crearMesaSchema, estadoMesaSchema, unirMesasSchema } from './mesas.schemas';
+import { asyncHandler } from '../../lib/async-handler.js';
+import { getTenantId, UUID_RE } from '../../lib/tenant.js';
+import { parseBody } from '../../lib/validation.js';
+import { emitMesaActualizada } from '../../realtime.js';
+import { crearMesaSchema, estadoMesaSchema, unirMesasSchema } from './mesas.schemas.js';
 import {
   crearMesa,
   desunirMesas,
@@ -12,7 +12,7 @@ import {
   listMesas,
   unirMesas,
   updateEstadoMesa,
-} from './mesas.service';
+} from './mesas.service.js';
 
 export const mesasRouter = Router();
 
@@ -39,7 +39,7 @@ mesasRouter.post(
     const tenantId = getTenantId(res);
     const input = parseBody(crearMesaSchema, req.body);
     const mesa = await crearMesa(tenantId, input);
-    emitMesaActualizada(tenantId, mesa);
+    await emitMesaActualizada(tenantId, mesa);
     res.status(201).json({ mesa });
   }),
 );
@@ -64,7 +64,7 @@ mesasRouter.patch(
     const tenantId = getTenantId(res);
     const { estado } = parseBody(estadoMesaSchema, req.body);
     const mesa = await updateEstadoMesa(tenantId, req.params.id, estado);
-    emitMesaActualizada(tenantId, mesa);
+    await emitMesaActualizada(tenantId, mesa);
     res.json({ mesa });
   }),
 );
@@ -75,7 +75,7 @@ mesasRouter.post(
     const tenantId = getTenantId(res);
     const { mesaIds } = parseBody(unirMesasSchema, req.body);
     const mesa = await unirMesas(tenantId, req.params.id, mesaIds);
-    emitMesaActualizada(tenantId, mesa);
+    await emitMesaActualizada(tenantId, mesa);
     res.json({ mesa });
   }),
 );
@@ -85,7 +85,7 @@ mesasRouter.post(
   asyncHandler(async (req, res) => {
     const tenantId = getTenantId(res);
     const mesa = await desunirMesas(tenantId, req.params.id);
-    emitMesaActualizada(tenantId, mesa);
+    await emitMesaActualizada(tenantId, mesa);
     res.json({ mesa });
   }),
 );

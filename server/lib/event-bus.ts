@@ -67,35 +67,38 @@ export interface EventoRealtime {
 }
 
 /**
- * Publica un evento sin bloquear la respuesta HTTP. Un fallo de Firestore no
- * debe tumbar una comanda o un cobro ya confirmado en PostgreSQL.
+ * Publica un evento en Firestore. Se espera la escritura a propósito: en Vercel
+ * la función se congela al responder, así que una promesa "fire-and-forget"
+ * podría no llegar nunca. Un fallo de Firestore nunca debe tumbar una comanda
+ * o un cobro ya confirmado en PostgreSQL.
  */
-export function publicarEvento(
+export async function publicarEvento(
   tenantId: string,
   tipo: string,
   payload: unknown,
   area?: string | null,
-): void {
+): Promise<void> {
   const db = firestoreAdmin();
   if (!db) return;
 
   // Firestore no acepta `undefined`: se normaliza a JSON puro.
   const limpio = JSON.parse(JSON.stringify(payload ?? null)) as unknown;
 
-  void db
-    .collection('tenants')
-    .doc(tenantId)
-    .collection('eventos')
-    .add({
-      tipo,
-      payload: limpio,
-      area: area ?? null,
-      creadoEn: Date.now(),
-    } satisfies EventoRealtime)
-    .catch((error: unknown) => {
-      console.warn(
-        '[event-bus] No se pudo publicar el evento:',
-        error instanceof Error ? error.message : error,
-      );
-    });
+  try {
+    await db
+      .collection('tenants')
+      .doc(tenantId)
+      .collection('eventos')
+      .add({
+        tipo,
+        payload: limpio,
+        area: area ?? null,
+        creadoEn: Date.now(),
+      } satisfies EventoRealtime);
+  } catch (error) {
+    console.warn(
+      '[event-bus] No se pudo publicar el evento:',
+      error instanceof Error ? error.message : error,
+    );
+  }
 }

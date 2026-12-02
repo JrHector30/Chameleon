@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { AppError } from './errors.ts';
+import { AppError } from './errors.js';
 
 /**
  * Valida `body` con Zod y lanza un AppError 400 uniforme.

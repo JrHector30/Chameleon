@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type AreaDestino, type EstadoComanda } from '@prisma/client';
-import { prisma } from '../../db';
-import { conflict, notFound } from '../../lib/errors';
-import { getMesaTreeIds } from '../../lib/mesa-tree';
-import { emitComandaActualizada, emitComandaCreada } from '../../realtime';
-import type { CrearComandaInput, EstadoComandaInput } from './comandas.schemas';
+import { prisma } from '../../db.js';
+import { conflict, notFound } from '../../lib/errors.js';
+import { getMesaTreeIds } from '../../lib/mesa-tree.js';
+import { emitComandaActualizada, emitComandaCreada } from '../../realtime.js';
+import type { CrearComandaInput, EstadoComandaInput } from './comandas.schemas.js';
 
 const comandaInclude = {
   mesa: { select: { id: true, numero: true, estado: true } },
@@ -133,7 +133,7 @@ export async function crearComanda(
     );
 
     if (result.created) {
-      emitComandaCreada(tenantId, result.comanda, areasDe(result.comanda));
+      await emitComandaCreada(tenantId, result.comanda, areasDe(result.comanda));
     }
     return result;
   } catch (error) {
@@ -211,7 +211,7 @@ export async function actualizarEstadoComanda(
     });
   });
 
-  emitComandaActualizada(tenantId, comanda, areasDe(comanda));
+  await emitComandaActualizada(tenantId, comanda, areasDe(comanda));
   return comanda;
 }
 
@@ -270,7 +270,7 @@ export async function actualizarEstadoDetalle(
     });
   });
 
-  emitComandaActualizada(tenantId, comanda, areasDe(comanda));
+  await emitComandaActualizada(tenantId, comanda, areasDe(comanda));
   return comanda;
 }
 

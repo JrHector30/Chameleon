@@ -1,12 +1,1 @@
-{
-  "indexes": [
-    {
-      "collectionGroup": "eventos",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "creadoEn", "order": "ASCENDING" }
-      ]
-    }
-  ],
-  "fieldOverrides": []
-}
+﻿{ "indexes": [], "fieldOverrides": [] }

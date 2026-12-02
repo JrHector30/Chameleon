@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import type { AreaDestino, EstadoComanda } from '@prisma/client';
-import { asyncHandler } from '../../lib/async-handler';
-import { getTenantId, UUID_RE } from '../../lib/tenant';
-import { parseBody } from '../../lib/validation';
+import { asyncHandler } from '../../lib/async-handler.js';
+import { getTenantId, UUID_RE } from '../../lib/tenant.js';
+import { parseBody } from '../../lib/validation.js';
 import {
   actualizarEstadoComanda,
   actualizarEstadoDetalle,
@@ -10,13 +10,13 @@ import {
   getComanda,
   listarComandas,
   lotesKds,
-} from './comandas.service';
+} from './comandas.service.js';
 import {
   crearComandaSchema,
   estadoComandaSchema,
   kdsQuerySchema,
   listarComandasQuerySchema,
-} from './comandas.schemas';
+} from './comandas.schemas.js';
 
 export const comandasRouter = Router();
 

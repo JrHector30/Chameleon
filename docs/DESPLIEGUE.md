@@ -26,7 +26,8 @@ desarrollo local o un host persistente (Render, Railway, VPS).
 - Cuenta de Vercel.
 - Proyecto Firebase con Firestore habilitado.
 - PostgreSQL accesible desde internet (Neon es la opción más simple).
-- Node 20+ y `npm` en local para migraciones.
+- Node 22 (LTS), fijado en `package.json` con `"engines": { "node": "22.x" }`,
+  y `npm` en local para migraciones.
 
 ---
 
@@ -86,6 +87,10 @@ a usuarios autenticados y escritura solo al Admin SDK.
    - output: `dist`
    - rewrite SPA a `/index.html`
    - función catch-all `api/[...ruta].ts` para Express.
+   - rewrite explícito `/api/(.*) -> /api/[...ruta]`: en este build de Vercel
+     el catch-all por sí solo no captura rutas anidadas como
+     `/api/ventas/resumen`; el rewrite las envía todas a la función y conserva
+     la URL original para Express.
 3. Variables de entorno (Production y Preview):
 
 | Variable | Ejemplo / uso |
@@ -96,7 +101,7 @@ a usuarios autenticados y escritura solo al Admin SDK.
 | `VITE_FIREBASE_API_KEY` | configuración web de Firebase |
 | `VITE_FIREBASE_AUTH_DOMAIN` | `tu-proyecto.firebaseapp.com` |
 | `VITE_FIREBASE_PROJECT_ID` | `tu-proyecto` |
-| `VITE_FIREBASE_STORAGE_BUCKET` | `tu-proyecto.appspot.com` |
+| `VITE_FIREBASE_STORAGE_BUCKET` | `tu-proyecto.firebasestorage.app` |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | … |
 | `VITE_FIREBASE_APP_ID` | … |
 | `CORS_ORIGIN` | `https://tu-dominio.vercel.app` (opcional) |
@@ -162,14 +167,61 @@ VITE_API_URL=https://TU-APP.vercel.app
 - [ ] `FIREBASE_SERVICE_ACCOUNT` cargado solo en el API (nunca en el frontend).
 - [ ] Variables `VITE_*` revisadas: son públicas por diseño.
 - [ ] Tenant demo reemplazado por datos reales.
-- [ ] `/api/health` responde `{ status: "ok", db: "up" }`.
+- [ ] `/api/health` responde `{ status: "ok", db: "up", realtime: "firestore" }`.
 - [ ] Una comanda de prueba aparece en el KDS y genera un documento en
       `tenants/{tenantId}/eventos`.
 - [ ] Backup automático de PostgreSQL activado.
 
 ---
 
-## 8. Seguridad pendiente antes de abrir al público
+## 8. Problemas frecuentes en producción
+
+### `FUNCTION_INVOCATION_FAILED` en `/api/*`
+
+Suele ser un error de resolución de módulos en el runtime ESM de Vercel, no la
+base de datos. Revisa los logs:
+
+```bash
+vercel logs TU-APP.vercel.app --json --since 30m
+```
+
+Si aparece `ERR_MODULE_NOT_FOUND: /var/task/server/db`, algún import relativo
+quedó sin extensión. En este proyecto **todos** los imports del servidor usan
+`.js` (aunque el archivo fuente sea `.ts`), que es lo que Node ESM espera tras
+la compilación de Vercel.
+
+### 404 de Vercel en rutas anidadas (`/api/ventas/resumen`)
+
+El catch-all `api/[...ruta].ts` no captura más de un segmento en este build.
+La solución está en `vercel.json`:
+
+```json
+{ "source": "/api/(.*)", "destination": "/api/[...ruta]" }
+```
+
+Sin ese rewrite, `/api/ventas` funciona pero `/api/ventas/resumen` devuelve el
+404 de la plataforma.
+
+### `/api/health` responde `realtime: "socket"`
+
+El API no pudo inicializar Firebase. Verifica que `FIREBASE_SERVICE_ACCOUNT`
+esté en Production (JSON en una línea o base64) y que la service account tenga
+el rol `roles/datastore.user`. Un `realtime: "firestore"` confirma que las
+credenciales cargaron.
+
+### El KDS no se actualiza aunque la comanda se guardó
+
+Comprueba en Firestore que se creó un documento en
+`tenants/{tenantId}/eventos`. Si el backend escribe pero el navegador no lee:
+
+1. Reglas de Firestore desplegadas.
+2. **Anonymous Auth** habilitado en Firebase.
+3. Las seis variables `VITE_FIREBASE_*` presentes **antes del build** (Vite las
+   incrusta en el bundle; cambiarlas exige redeploy).
+
+---
+
+## 9. Seguridad pendiente antes de abrir al público
 
 El MVP resuelve el tenant con el header `x-tenant-id`. Para producción real:
 

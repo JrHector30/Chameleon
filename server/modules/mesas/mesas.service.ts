@@ -1,7 +1,7 @@
 import { Prisma, type EstadoMesa } from '@prisma/client';
-import { prisma } from '../../db';
-import { conflict, notFound } from '../../lib/errors';
-import { isAncestor } from '../../lib/mesa-tree';
+import { prisma } from '../../db.js';
+import { conflict, notFound } from '../../lib/errors.js';
+import { isAncestor } from '../../lib/mesa-tree.js';
 
 /**
  * Vista de salón: mesas con su grupo de unión y las comandas aún abiertas.

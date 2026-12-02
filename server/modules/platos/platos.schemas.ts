@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UUID_RE } from '../../lib/tenant';
+import { UUID_RE } from '../../lib/tenant.js';
 
 const uuid = z.string().regex(UUID_RE, 'UUID inválido');
 const precio = z.union([z.string(), z.number()]).transform((value) => String(value));

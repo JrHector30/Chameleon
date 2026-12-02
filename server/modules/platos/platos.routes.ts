@@ -1,10 +1,10 @@
 import { Router } from 'express';
-import { asyncHandler } from '../../lib/async-handler';
-import { getTenantId, UUID_RE } from '../../lib/tenant';
-import { badRequest } from '../../lib/errors';
-import { parseBody } from '../../lib/validation';
-import { actualizarPlatoSchema, crearPlatoSchema } from './platos.schemas';
-import { actualizarPlato, crearPlato, listPlatos } from './platos.service';
+import { asyncHandler } from '../../lib/async-handler.js';
+import { getTenantId, UUID_RE } from '../../lib/tenant.js';
+import { badRequest } from '../../lib/errors.js';
+import { parseBody } from '../../lib/validation.js';
+import { actualizarPlatoSchema, crearPlatoSchema } from './platos.schemas.js';
+import { actualizarPlato, crearPlato, listPlatos } from './platos.service.js';
 
 export const platosRouter = Router();
 

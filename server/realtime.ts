@@ -2,8 +2,8 @@ import process from 'node:process';
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import type { AreaDestino } from '@prisma/client';
-import { UUID_RE } from './lib/tenant.ts';
-import { publicarEvento } from './lib/event-bus.ts';
+import { UUID_RE } from './lib/tenant.js';
+import { publicarEvento } from './lib/event-bus.js';
 
 let io: Server | null = null;
 
@@ -45,31 +45,34 @@ export function closeRealtime(): Promise<void> {
   });
 }
 
-export function emitMesaActualizada(tenantId: string, payload: unknown): void {
+export async function emitMesaActualizada(
+  tenantId: string,
+  payload: unknown,
+): Promise<void> {
   io?.to(`tenant:${tenantId}`).emit('mesa:actualizada', payload);
-  publicarEvento(tenantId, 'mesa:actualizada', payload);
+  await publicarEvento(tenantId, 'mesa:actualizada', payload);
 }
 
-export function emitComandaCreada(
+export async function emitComandaCreada(
   tenantId: string,
   comanda: unknown,
   areas: AreaDestino[],
-): void {
+): Promise<void> {
   io?.to(`tenant:${tenantId}`).emit('comanda:creada', comanda);
   for (const area of new Set(areas)) {
     io?.to(`tenant:${tenantId}:kds:${area}`).emit('comanda:creada', comanda);
   }
-  publicarEvento(tenantId, 'comanda:creada', comanda);
+  await publicarEvento(tenantId, 'comanda:creada', comanda);
 }
 
-export function emitComandaActualizada(
+export async function emitComandaActualizada(
   tenantId: string,
   comanda: unknown,
   areas: AreaDestino[],
-): void {
+): Promise<void> {
   io?.to(`tenant:${tenantId}`).emit('comanda:actualizada', comanda);
   for (const area of new Set(areas)) {
     io?.to(`tenant:${tenantId}:kds:${area}`).emit('comanda:actualizada', comanda);
   }
-  publicarEvento(tenantId, 'comanda:actualizada', comanda);
+  await publicarEvento(tenantId, 'comanda:actualizada', comanda);
 }

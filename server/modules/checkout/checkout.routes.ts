@@ -1,10 +1,10 @@
 import { Router } from 'express';
-import { asyncHandler } from '../../lib/async-handler';
-import { getTenantId } from '../../lib/tenant';
-import { parseBody } from '../../lib/validation';
-import { emitMesaActualizada } from '../../realtime';
-import { checkoutSchema } from './checkout.schemas';
-import { checkout } from './checkout.service';
+import { asyncHandler } from '../../lib/async-handler.js';
+import { getTenantId } from '../../lib/tenant.js';
+import { parseBody } from '../../lib/validation.js';
+import { emitMesaActualizada } from '../../realtime.js';
+import { checkoutSchema } from './checkout.schemas.js';
+import { checkout } from './checkout.service.js';
 
 export const checkoutRouter = Router();
 
@@ -16,7 +16,7 @@ checkoutRouter.post(
     const { venta, alreadyProcessed } = await checkout(tenantId, input);
 
     // Evento de salón para reflejar la mesa liberada en otros terminales.
-    if (venta.mesa) emitMesaActualizada(tenantId, venta.mesa);
+    if (venta.mesa) await emitMesaActualizada(tenantId, venta.mesa);
 
     res.status(alreadyProcessed ? 200 : 201).json({ venta, alreadyProcessed });
   }),

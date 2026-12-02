@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { asyncHandler } from '../../lib/async-handler';
-import { getTenantId } from '../../lib/tenant';
-import { listVentas, resumenVentas } from './ventas.service';
+import { asyncHandler } from '../../lib/async-handler.js';
+import { getTenantId } from '../../lib/tenant.js';
+import { listVentas, resumenVentas } from './ventas.service.js';
 
 export const ventasRouter = Router();
 

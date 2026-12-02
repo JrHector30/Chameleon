@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { prisma } from '../../db';
-import { asyncHandler } from '../../lib/async-handler';
-import { getTenantId } from '../../lib/tenant';
-import { notFound } from '../../lib/errors';
+import { prisma } from '../../db.js';
+import { asyncHandler } from '../../lib/async-handler.js';
+import { getTenantId } from '../../lib/tenant.js';
+import { notFound } from '../../lib/errors.js';
 
 export const bootstrapRouter = Router();
 

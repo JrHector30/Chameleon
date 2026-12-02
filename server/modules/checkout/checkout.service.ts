@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type MetodoPago } from '@prisma/client';
-import { prisma } from '../../db';
-import { conflict, notFound, badRequest } from '../../lib/errors';
-import { detachMesaTree, getMesaTreeIds } from '../../lib/mesa-tree';
-import { money, moneySum, qty } from '../../lib/precision';
-import type { CheckoutInput } from './checkout.schemas';
+import { prisma } from '../../db.js';
+import { conflict, notFound, badRequest } from '../../lib/errors.js';
+import { detachMesaTree, getMesaTreeIds } from '../../lib/mesa-tree.js';
+import { money, moneySum, qty } from '../../lib/precision.js';
+import type { CheckoutInput } from './checkout.schemas.js';
 
 const ventaInclude = {
   mesa: {

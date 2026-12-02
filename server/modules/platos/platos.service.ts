@@ -1,6 +1,6 @@
-import { prisma } from '../../db';
-import { notFound } from '../../lib/errors';
-import type { ActualizarPlatoInput, CrearPlatoInput } from './platos.schemas';
+import { prisma } from '../../db.js';
+import { notFound } from '../../lib/errors.js';
+import type { ActualizarPlatoInput, CrearPlatoInput } from './platos.schemas.js';
 
 const platoInclude = {
   categoria: { select: { id: true, nombre: true, orden: true } },
