@@ -117,13 +117,15 @@ export function imprimirTicketComanda(ticket: ComandaTicket): void {
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
+  // Importante: debe tener tamaño y estar “renderizado”. Un iframe 0x0 o
+  // opacity:0 puede imprimir en blanco o ser ignorado por Chrome.
   iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
+  iframe.style.left = '-10000px';
+  iframe.style.top = '0';
+  iframe.style.width = '80mm';
+  iframe.style.height = '200mm';
   iframe.style.border = '0';
-  iframe.style.opacity = '0';
+  iframe.style.background = '#ffffff';
   document.body.appendChild(iframe);
 
   const doc = iframe.contentWindow?.document;
@@ -151,8 +153,7 @@ export function imprimirTicketComanda(ticket: ComandaTicket): void {
 
   win.addEventListener('afterprint', limpiar, { once: true });
 
-  // Espera a que el documento pinte antes de invocar el diálogo/impresión.
-  window.setTimeout(() => {
+  const disparar = () => {
     try {
       win.focus();
       win.print();
@@ -160,8 +161,17 @@ export function imprimirTicketComanda(ticket: ComandaTicket): void {
       // Si el navegador bloquea la impresión, el ticket ya está generado.
     }
     // Respaldo por si `afterprint` no se dispara en algunos navegadores.
-    window.setTimeout(limpiar, 4000);
-  }, 120);
+    window.setTimeout(limpiar, 60_000);
+  };
+
+  // Deja que el documento termine de maquetar antes de abrir el diálogo.
+  if (doc.readyState === 'complete') {
+    window.setTimeout(disparar, 300);
+  } else {
+    win.addEventListener('load', () => window.setTimeout(disparar, 300), {
+      once: true,
+    });
+  }
 }
 
 /** Ticket de prueba para validar papel, márgenes y driver. */
