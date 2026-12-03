@@ -18,6 +18,7 @@ import {
   INITIAL_SETTINGS,
 } from './data/initialData';
 import { api, mensajeError } from './lib/api';
+import { imprimirTicketComanda } from './lib/print-ticket';
 import {
   comandaAKitchenOrder,
   mesaATableInfo,
@@ -326,7 +327,7 @@ function PosApp() {
     if (!selectedMesaId || cart.length === 0 || sending) return;
     setSending(true);
     try {
-      await crearComanda({
+      const comanda = await crearComanda({
         mesaId: selectedMesaId,
         items: cart.map((item) => ({
           platoId: item.platoId,
@@ -335,9 +336,36 @@ function PosApp() {
         })),
       });
       const unidades = cart.reduce((acc, item) => acc + item.cantidad, 0);
+
+      // Ticket térmico 80 mm: va a la impresora predeterminada de Windows.
+      if (settings.autoPrintReceipt) {
+        try {
+          imprimirTicketComanda({
+            negocio: settings.businessName,
+            mesa: String(comanda.mesa?.numero ?? selectedMesa?.numero ?? ''),
+            mozo: comanda.mozo?.nombre ?? settings.defaultWaiter,
+            fecha: new Date(comanda.creadaEn).toLocaleString('es-PE'),
+            comandaId: comanda.id.slice(0, 8).toUpperCase(),
+            items: comanda.detalles.map((detalle) => ({
+              cantidad: detalle.cantidad,
+              nombre: detalle.plato.nombre,
+              notas: detalle.notas,
+              area: detalle.plato.areaDestino,
+            })),
+          });
+        } catch {
+          showToast(
+            'Comanda enviada, pero no se pudo imprimir',
+            'Revisa que la Series Printer esté encendida y sea la predeterminada.',
+          );
+        }
+      }
+
       showToast(
         'Comanda enviada a producción',
-        `Mesa ${selectedMesa?.numero ?? ''} · ${unidades} ítems despachados al KDS.`,
+        `Mesa ${selectedMesa?.numero ?? ''} · ${unidades} ítems despachados al KDS${
+          settings.autoPrintReceipt ? ' · ticket impreso' : ''
+        }.`,
       );
       setCart([]);
     } catch (caught) {

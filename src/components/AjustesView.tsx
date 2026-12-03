@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { ApiCategoria } from '../types/api';
 import { MenuItem, RestaurantSettings, TableInfo } from '../types/pos';
+import { imprimirTicketPrueba } from '../lib/print-ticket';
 import { DishArtwork } from './DishArtwork';
 import { IconCheck, IconPlus, IconTable, IconTrash } from './icons/PosIcons';
 
@@ -643,7 +644,7 @@ export const AjustesView: React.FC<AjustesViewProps> = ({
                     Impresión automática de ticket al enviar orden
                   </p>
                   <p className="text-[12.5px] text-[#666666]">
-                    Genera el comprobante térmico al confirmar en Comandar
+                    Genera el ticket térmico de 80 mm al confirmar en Comandar
                   </p>
                 </div>
                 <input
@@ -680,6 +681,35 @@ export const AjustesView: React.FC<AjustesViewProps> = ({
                   className="w-5 h-5 accent-[#000000]"
                 />
               </label>
+            </div>
+
+            <div className="bg-[#000000] text-[#ffffff] rounded-2xl p-6 space-y-3">
+              <div className="flex items-start justify-between gap-4 flex-wrap">
+                <div>
+                  <h3 className="text-[15px] font-semibold">
+                    Impresora térmica 80 mm
+                  </h3>
+                  <p className="text-[12.5px] text-[#a3a3a3] mt-1 leading-relaxed max-w-xl">
+                    El navegador imprime en la <b>impresora predeterminada de
+                    Windows</b>. Deja la <b>Series Printer</b> como predeterminada
+                    y usa papel de 80 mm. Para imprimir sin diálogo, abre Chrome o
+                    Edge con <code className="text-[#ffffff]">--kiosk-printing</code>.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => imprimirTicketPrueba(formState.businessName)}
+                  className="px-4 py-2.5 rounded-xl bg-[#ffffff] text-[#000000] text-[12.5px] font-semibold hover:bg-[#eaeaea] transition-colors shrink-0"
+                >
+                  Imprimir prueba
+                </button>
+              </div>
+              <ol className="text-[12px] text-[#c9c9c9] space-y-1 list-decimal list-inside">
+                <li>Windows → Configuración → Bluetooth y dispositivos → Impresoras y escáneres.</li>
+                <li>Abre <b>Series Printer</b> → Administrar → Establecer como predeterminada.</li>
+                <li>En Preferencias del driver elige papel <b>80 mm / Roll Paper</b>.</li>
+                <li>Acceso directo del navegador: <code>chrome.exe --kiosk-printing http://localhost:3000</code>.</li>
+              </ol>
             </div>
 
             <div className="bg-[#ffffff] rounded-2xl p-6 flex items-center justify-between gap-4">

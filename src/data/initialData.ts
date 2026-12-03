@@ -441,7 +441,7 @@ export const INITIAL_SETTINGS: RestaurantSettings = {
   phone: '+52 55 4120 8900',
   currencySymbol: 'S/',
   taxRate: 18,
-  autoPrintReceipt: false,
+  autoPrintReceipt: true,
   kitchenSoundAlert: true,
   defaultWaiter: 'Hector Q.',
 };
