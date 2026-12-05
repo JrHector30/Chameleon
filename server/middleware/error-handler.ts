@@ -20,6 +20,21 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
     return;
   }
 
+  // Multer: archivo demasiado grande o campo inesperado.
+  if (error && typeof error === 'object' && (error as { name?: string }).name === 'MulterError') {
+    const code = (error as { code?: string }).code;
+    res.status(code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
+      error: {
+        code: code === 'LIMIT_FILE_SIZE' ? 'ARCHIVO_MUY_GRANDE' : 'SUBIDA_INVALIDA',
+        message:
+          code === 'LIMIT_FILE_SIZE'
+            ? 'La imagen supera el tamaño máximo permitido.'
+            : 'No se pudo recibir la imagen enviada.',
+      },
+    });
+    return;
+  }
+
   if (error instanceof ZodError) {
     res.status(400).json({
       error: {

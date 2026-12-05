@@ -6,6 +6,8 @@ import process from 'node:process';
 import puppeteer from 'puppeteer-core';
 
 const WEB = process.env.WEB_URL ?? 'http://localhost:3000';
+const API = process.env.API_URL ?? 'http://localhost:3001';
+const TENANT = '11111111-1111-4111-8111-111111111111';
 const CHROME =
   process.env.CHROME_PATH ??
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -15,20 +17,36 @@ const MODULOS = [
   'comandar',
   'cocina',
   'dashboard',
-  'facturas',
   'caja',
   'ajustes',
 ] as const;
 
-const ESPERADO: Record<(typeof MODULOS)[number], string[]> = {
-  salon: ['Plano del salón', 'Detalle de mesa'],
-  comandar: ['Orden Actual', 'Enviar Orden'],
-  cocina: ['Cocina', 'Comandas'],
-  dashboard: ['Dashboard', 'Ventas'],
-  facturas: ['Facturas', 'Exportar CSV', 'Por cobrar'],
-  caja: ['Caja', 'Arqueos anteriores'],
-  ajustes: ['Ajustes', 'Carta'],
-};
+async function cajaAbierta(): Promise<boolean> {
+  try {
+    const respuesta = await fetch(`${API}/api/caja/actual`, {
+      headers: { 'x-tenant-id': TENANT },
+    });
+    const body = (await respuesta.json()) as {
+      caja: { estado: string } | null;
+    };
+    return body.caja?.estado === 'ABIERTA';
+  } catch {
+    return false;
+  }
+}
+
+function esperado(caja: boolean): Record<(typeof MODULOS)[number], string[]> {
+  return {
+    salon: ['Ambientes', 'Distribución de Mesas', 'Detalle de Mesa'],
+    comandar: caja
+      ? ['Orden Actual', 'Enviar Orden']
+      : ['Comandar', 'bloqueado', 'Ir a Caja'],
+    cocina: caja ? ['Cocina', 'Comandas'] : ['Cocina', 'bloqueada', 'Ir a Caja'],
+    dashboard: ['Dashboard', 'Ventas'],
+    caja: ['Caja', 'Turno Actual', 'Cobros'],
+    ajustes: ['Ajustes', 'Carta'],
+  };
+}
 
 async function main() {
   const browser = await puppeteer.launch({
@@ -37,10 +55,14 @@ async function main() {
     args: ['--no-first-run', '--no-default-browser-check'],
   });
 
+  const abierta = await cajaAbierta();
+  const ESPERADO = esperado(abierta);
+
   let fallos = 0;
   try {
     for (const modulo of MODULOS) {
       const page = await browser.newPage();
+      await page.setViewport({ width: 1440, height: 900 });
       const errores: string[] = [];
       page.on('pageerror', (error) =>
         errores.push(`pageerror: ${error instanceof Error ? error.message : String(error)}`),

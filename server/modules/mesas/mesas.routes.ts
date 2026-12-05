@@ -8,6 +8,7 @@ import { crearMesaSchema, estadoMesaSchema, unirMesasSchema } from './mesas.sche
 import {
   crearMesa,
   desunirMesas,
+  eliminarMesa,
   getMesa,
   listMesas,
   unirMesas,
@@ -65,6 +66,20 @@ mesasRouter.patch(
     const { estado } = parseBody(estadoMesaSchema, req.body);
     const mesa = await updateEstadoMesa(tenantId, req.params.id, estado);
     await emitMesaActualizada(tenantId, mesa);
+    res.json({ mesa });
+  }),
+);
+
+mesasRouter.delete(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(res);
+    if (!UUID_RE.test(req.params.id)) {
+      res.status(400).json({ error: 'Id de mesa inválido.' });
+      return;
+    }
+    const mesa = await eliminarMesa(tenantId, req.params.id);
+    await emitMesaActualizada(tenantId, { ...mesa, eliminada: true });
     res.json({ mesa });
   }),
 );

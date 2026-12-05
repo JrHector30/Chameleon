@@ -9,7 +9,6 @@ import { CajaView } from './components/CajaView';
 import { CocinaView } from './components/CocinaView';
 import { ComandarView } from './components/ComandarView';
 import { DashboardView } from './components/DashboardView';
-import { FacturasView } from './components/FacturasView';
 import { SalonView } from './components/SalonView';
 import { Sidebar } from './components/Sidebar';
 import { IconCheck } from './components/icons/PosIcons';
@@ -18,6 +17,7 @@ import {
   INITIAL_SETTINGS,
 } from './data/initialData';
 import { api, mensajeError } from './lib/api';
+import { prepararImagenParaSubida } from './lib/imagen';
 import { imprimirTicketComanda } from './lib/print-ticket';
 import {
   comandaAKitchenOrder,
@@ -25,18 +25,9 @@ import {
   platoAMenuItem,
   ventaAInvoice,
 } from './lib/pos-mapping';
-import type {
-  ApiPlato,
-  CartItem,
-  EstadoComandaApi,
-  MetodoPagoApi,
-} from './types/api';
-import {
-  InvoiceStatus,
-  MenuItem,
-  ModuleId,
-  RestaurantSettings,
-} from './types/pos';
+import type { ApiPlato, CartItem } from './types/api';
+import { mutarAmbientes } from './lib/ambientes';
+import { MenuItem, ModuleId, RestaurantSettings } from './types/pos';
 
 export default function App() {
   return (
@@ -51,35 +42,11 @@ const MODULOS: ModuleId[] = [
   'salon',
   'comandar',
   'cocina',
-  'facturas',
   'caja',
   'ajustes',
 ];
 
-interface ComandaActivaUI {
-  mesaId: string;
-  numero: number;
-  mozo: string;
-  comandas: number;
-  items: number;
-  total: number;
-  estado: EstadoComandaApi;
-  creadaEn: string;
-}
-
 const SETTINGS_KEY = 'chameleon.settings';
-const INVOICE_STATUS_KEY = 'chameleon.invoice-status';
-
-function cargarInvoiceOverrides(): Record<string, InvoiceStatus> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(INVOICE_STATUS_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) as Record<string, InvoiceStatus>;
-  } catch {
-    return {};
-  }
-}
 
 function cargarSettings(): RestaurantSettings {
   if (typeof window === 'undefined') return INITIAL_SETTINGS;
@@ -112,7 +79,7 @@ function PosApp() {
     sync,
     crearComanda,
     crearMesa,
-    checkoutMesa,
+    eliminarMesa,
     refresh,
     reintentarSincronizacion,
     descargarDatos,
@@ -123,14 +90,10 @@ function PosApp() {
   const [selectedMesaId, setSelectedMesaId] = useState<string | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customerName, setCustomerName] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<MetodoPagoApi>('EFECTIVO');
   const [sending, setSending] = useState(false);
 
   // Ajustes de la terminal (marca, moneda, impresión), persistidos en la terminal.
   const [settings, setSettings] = useState<RestaurantSettings>(cargarSettings);
-  const [invoiceOverrides, setInvoiceOverrides] = useState<
-    Record<string, InvoiceStatus>
-  >(cargarInvoiceOverrides);
 
   const [toast, setToast] = useState<{ title: string; subtitle: string } | null>(null);
   const [infoModal, setInfoModal] = useState<'ayuda' | 'soporte' | 'legal' | null>(null);
@@ -215,69 +178,6 @@ function PosApp() {
     [existingItems],
   );
 
-  /**
-   * Comandas activas agrupadas por mesa raíz: incluye las ya entregadas por
-   * cocina que todavía no se cobran. Es la fuente de "Por cobrar" en Facturas.
-   */
-  const activeOrdersUi = useMemo<ComandaActivaUI[]>(() => {
-    const porId = new Map(mesas.map((mesa) => [mesa.id, mesa]));
-    const grupos = new Map<string, ComandaActivaUI>();
-
-    const prioridad: Record<EstadoComandaApi, number> = {
-      PENDIENTE: 1,
-      PREPARANDO: 2,
-      LISTO: 3,
-      ENTREGADO: 4,
-    };
-
-    for (const comanda of comandas) {
-      const mesa = porId.get(comanda.mesaId);
-      if (!mesa) continue;
-      const raiz = mesa.mesaPadreId
-        ? porId.get(mesa.mesaPadreId) ?? mesa
-        : mesa;
-
-      const items = comanda.detalles.reduce(
-        (acc, detalle) => acc + detalle.cantidad,
-        0,
-      );
-      const total = comanda.detalles.reduce(
-        (acc, detalle) =>
-          acc + Number(detalle.precioUnitario) * detalle.cantidad,
-        0,
-      );
-
-      const previo = grupos.get(raiz.id);
-      if (previo) {
-        previo.comandas += 1;
-        previo.items += items;
-        previo.total += total;
-        if (comanda.creadaEn < previo.creadaEn) previo.creadaEn = comanda.creadaEn;
-        if (prioridad[comanda.estado] < prioridad[previo.estado]) {
-          previo.estado = comanda.estado;
-        }
-      } else {
-        grupos.set(raiz.id, {
-          mesaId: raiz.id,
-          numero: raiz.numero,
-          mozo: comanda.mozo?.nombre ?? '',
-          comandas: 1,
-          items,
-          total: Math.round(total * 100) / 100,
-          estado: comanda.estado,
-          creadaEn: comanda.creadaEn,
-        });
-      }
-    }
-
-    return [...grupos.values()]
-      .map((grupo) => ({
-        ...grupo,
-        total: Math.round(grupo.total * 100) / 100,
-      }))
-      .sort((a, b) => a.creadaEn.localeCompare(b.creadaEn));
-  }, [comandas, mesas]);
-
   const handleSelectMesa = (mesaId: string) => {
     if (mesaId !== selectedMesaId) setCart([]);
     setSelectedMesaId(mesaId);
@@ -325,6 +225,13 @@ function PosApp() {
 
   const handlePlaceOrder = async () => {
     if (!selectedMesaId || cart.length === 0 || sending) return;
+    if (!bootstrap?.caja) {
+      showToast(
+        'Caja cerrada',
+        'Abre un turno en Caja antes de enviar pedidos a cocina.',
+      );
+      return;
+    }
     setSending(true);
     try {
       const comanda = await crearComanda({
@@ -375,68 +282,36 @@ function PosApp() {
     }
   };
 
-  const handleCheckout = async () => {
-    if (!selectedMesaId || sending) return;
-    setSending(true);
-    try {
-      const venta = await checkoutMesa(selectedMesaId, paymentMethod);
-      showToast(
-        'Mesa cobrada',
-        `Venta ${venta.id.slice(0, 8)} · ${settings.currencySymbol}${Number(
-          venta.total,
-        ).toFixed(2)} (${paymentMethod}).`,
-      );
-      setCart([]);
-    } catch (caught) {
-      showToast('Cobro rechazado', mensajeError(caught));
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const handleCheckoutFromInvoice = async (
-    mesaId: string,
-    metodoPago: MetodoPagoApi,
-  ) => {
-    setSending(true);
-    try {
-      const venta = await checkoutMesa(mesaId, metodoPago);
-      showToast(
-        'Cuenta cobrada',
-        `${settings.currencySymbol}${Number(venta.total).toFixed(2)} · ${metodoPago}. Ya aparece en facturas.`,
-      );
-    } catch (caught) {
-      showToast('Cobro rechazado', mensajeError(caught));
-      throw caught;
-    } finally {
-      setSending(false);
-    }
-  };
-
   const handleOpenComandar = (mesaId: string) => {
+    if (!bootstrap?.caja) {
+      showToast(
+        'Caja cerrada',
+        'Abre un turno en Caja para habilitar las mesas y tomar pedidos.',
+      );
+      return;
+    }
     handleSelectMesa(mesaId);
     setActiveModule('comandar');
   };
 
+  const handleBackToSalon = () => {
+    setActiveModule('salon');
+  };
+
   const handleGoToComandar = (tableNum?: number) => {
+    if (!bootstrap?.caja) {
+      showToast(
+        'Caja cerrada',
+        'Abre un turno en Caja para habilitar las mesas y tomar pedidos.',
+      );
+      setActiveModule('caja');
+      return;
+    }
     if (typeof tableNum === 'number') {
       const mesa = mesas.find((item) => item.numero === tableNum);
       if (mesa) handleSelectMesa(mesa.id);
     }
     setActiveModule('comandar');
-  };
-
-  const handleUpdateInvoiceStatus = (invoiceId: string, status: InvoiceStatus) => {
-    setInvoiceOverrides((prev) => {
-      const next = { ...prev, [invoiceId]: status };
-      try {
-        window.localStorage.setItem(INVOICE_STATUS_KEY, JSON.stringify(next));
-      } catch {
-        // Sin almacenamiento persistente, el cambio queda en memoria.
-      }
-      return next;
-    });
-    showToast('Factura actualizada', 'El cambio se guardó en esta terminal.');
   };
 
   const handleToggleMenuItemAvailability = async (id: string) => {
@@ -472,9 +347,9 @@ function PosApp() {
     precio: number;
     categoriaId: string;
     areaDestino: 'COCINA' | 'BAR';
-  }) => {
+  }): Promise<string | null> => {
     try {
-      await api.crearPlato({
+      const { plato } = await api.crearPlato({
         nombre: newItem.nombre,
         precio: newItem.precio,
         categoriaId: newItem.categoriaId,
@@ -484,10 +359,55 @@ function PosApp() {
       await refresh();
       showToast(
         'Plato añadido a la carta',
-        `${newItem.nombre} ya está disponible en Comandar.`,
+        `${newItem.nombre} ya está disponible en la carta del Salón.`,
       );
+      return plato.id;
     } catch (caught) {
       showToast('No se pudo crear el plato', mensajeError(caught));
+      return null;
+    }
+  };
+
+  const handleUpdateMenuItem = async (
+    id: string,
+    payload: Partial<{
+      nombre: string;
+      precio: number | string;
+      categoriaId: string;
+      areaDestino: 'COCINA' | 'BAR';
+      disponible: boolean;
+    }>,
+  ) => {
+    try {
+      await api.actualizarPlato(id, payload);
+      await refresh();
+      showToast('Plato actualizado', 'Los cambios se reflejan en toda la carta.');
+    } catch (caught) {
+      showToast('No se pudo actualizar el plato', mensajeError(caught));
+      throw caught;
+    }
+  };
+
+  const handleUploadMenuItemImage = async (id: string, file: File) => {
+    const preparada = await prepararImagenParaSubida(file);
+    const resultado = await api.subirImagenPlato(id, preparada);
+    await refresh();
+    return {
+      imagenUrl: resultado.plato.imagenUrl ?? null,
+      modo: resultado.imagen.modo,
+      advertencia: resultado.imagen.advertencia,
+      bytes: resultado.imagen.bytes,
+    };
+  };
+
+  const handleDeleteMenuItemImage = async (id: string) => {
+    try {
+      await api.eliminarImagenPlato(id);
+      await refresh();
+      showToast('Foto eliminada', 'El plato volverá a mostrar su ilustración.');
+    } catch (caught) {
+      showToast('No se pudo eliminar la foto', mensajeError(caught));
+      throw caught;
     }
   };
 
@@ -521,12 +441,50 @@ function PosApp() {
     }
   };
 
-  const handleAddTable = async () => {
+  const handleAddTable = async (
+    ambienteId: string,
+    capacidad: number,
+  ): Promise<number | null> => {
     try {
-      const mesa = await crearMesa(4);
+      const mesa = await crearMesa(capacidad);
+      if (ambienteId) {
+        mutarAmbientes((previo) => ({
+          ...previo,
+          asignaciones: {
+            ...previo.asignaciones,
+            [String(mesa.numero)]: ambienteId,
+          },
+        }));
+      }
       showToast('Mesa creada', `Mesa ${mesa.numero} disponible en el salón.`);
+      return mesa.numero;
     } catch (caught) {
       showToast('No se pudo crear la mesa', mensajeError(caught));
+      return null;
+    }
+  };
+
+  const handleDeleteTable = async (numero: number) => {
+    const mesa = mesas.find((item) => item.numero === numero);
+    if (!mesa) {
+      showToast('No se pudo eliminar la mesa', 'La mesa ya no existe en esta terminal.');
+      return;
+    }
+
+    try {
+      await eliminarMesa(mesa.id);
+      mutarAmbientes((previo) => {
+        const asignaciones = { ...previo.asignaciones };
+        const capacidades = { ...previo.capacidades };
+        const nombres = { ...previo.nombres };
+        delete asignaciones[String(numero)];
+        delete capacidades[String(numero)];
+        delete nombres[String(numero)];
+        return { ...previo, asignaciones, capacidades, nombres };
+      });
+      showToast('Mesa eliminada', `La mesa ${numero} ya no forma parte del salón.`);
+    } catch (caught) {
+      showToast('No se pudo eliminar la mesa', mensajeError(caught));
     }
   };
 
@@ -534,12 +492,6 @@ function PosApp() {
     setSettings(INITIAL_SETTINGS);
     try {
       window.localStorage.removeItem(SETTINGS_KEY);
-    } catch {
-      // Sin almacenamiento persistente, igual se restablece en memoria.
-    }
-    setInvoiceOverrides({});
-    try {
-      window.localStorage.removeItem(INVOICE_STATUS_KEY);
     } catch {
       // Sin almacenamiento persistente, igual se restablece en memoria.
     }
@@ -558,13 +510,8 @@ function PosApp() {
   );
 
   const invoicesUi = useMemo(
-    () =>
-      ventas.map((venta) => {
-        const invoice = ventaAInvoice(venta, settings.taxRate);
-        const override = invoiceOverrides[invoice.id];
-        return override ? { ...invoice, status: override } : invoice;
-      }),
-    [ventas, settings.taxRate, invoiceOverrides],
+    () => ventas.map((venta) => ventaAInvoice(venta, settings.taxRate)),
+    [ventas, settings.taxRate],
   );
 
   const kitchenOrdersUi = useMemo(
@@ -577,15 +524,12 @@ function PosApp() {
     [comandas],
   );
 
-  const pendingInvoicesCount = activeOrdersUi.length;
-
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-[#f5f5f5] text-[#000000]">
       <Sidebar
         activeModule={activeModule}
         onSelectModule={setActiveModule}
         activeKitchenCount={activeKitchenCount}
-        pendingInvoicesCount={pendingInvoicesCount}
         socketConnected={socketConnected}
         online={online}
         syncPending={sync.pending}
@@ -600,34 +544,60 @@ function PosApp() {
           <SalonView
             settings={settings}
             onOpenComandar={handleOpenComandar}
+            onOpenCaja={() => setActiveModule('caja')}
             onToast={showToast}
           />
         )}
 
-        {activeModule === 'comandar' && (
-          <ComandarView
-            platos={bootstrap?.platos ?? []}
-            categorias={bootstrap?.categorias ?? []}
-            mesas={mesas}
-            selectedMesaId={selectedMesaId}
-            currentOrder={cart}
-            customerName={customerName}
-            paymentMethod={paymentMethod}
-            existingItems={existingItems}
-            existingTotal={existingTotal}
-            settings={settings}
-            sending={sending}
-            onSelectMesa={handleSelectMesa}
-            onChangeCustomerName={setCustomerName}
-            onSelectPaymentMethod={setPaymentMethod}
-            onUpdateQuantity={handleUpdateQuantity}
-            onUpdateOrderItemQty={handleUpdateOrderItemQty}
-            onUpdateOrderItemNote={handleUpdateOrderItemNote}
-            onClearOrder={() => setCart([])}
-            onPlaceOrder={() => void handlePlaceOrder()}
-            onCheckout={() => void handleCheckout()}
-          />
-        )}
+        {activeModule === 'comandar' &&
+          (bootstrap?.caja ? (
+            <ComandarView
+              platos={bootstrap?.platos ?? []}
+              categorias={bootstrap?.categorias ?? []}
+              mesas={mesas}
+              selectedMesaId={selectedMesaId}
+              currentOrder={cart}
+              customerName={customerName}
+              existingItems={existingItems}
+              existingTotal={existingTotal}
+              settings={settings}
+              sending={sending}
+              onBack={handleBackToSalon}
+              onSelectMesa={handleSelectMesa}
+              onChangeCustomerName={setCustomerName}
+              onUpdateQuantity={handleUpdateQuantity}
+              onUpdateOrderItemQty={handleUpdateOrderItemQty}
+              onUpdateOrderItemNote={handleUpdateOrderItemNote}
+              onClearOrder={() => setCart([])}
+              onPlaceOrder={() => void handlePlaceOrder()}
+            />
+          ) : (
+            <div className="flex-1 flex items-center justify-center p-6 bg-[#f5f5f5]">
+              <div className="bg-[#ffffff] rounded-2xl p-8 max-w-md w-full text-center shadow-sm">
+                <h2 className="text-[19px] font-semibold text-[#000000]">
+                  Comandar está bloqueado
+                </h2>
+                <p className="text-[13px] text-[#666666] mt-2 leading-relaxed">
+                  No hay una caja abierta. Abre un turno para habilitar las mesas,
+                  tomar pedidos y enviarlos a cocina.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveModule('caja')}
+                  className="mt-5 w-full py-3 rounded-xl bg-[#000000] text-[#ffffff] text-[13.5px] font-semibold hover:bg-[#2d2d2d] transition-colors"
+                >
+                  Ir a Caja y abrir turno
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveModule('salon')}
+                  className="mt-2 w-full py-2.5 rounded-xl bg-[#f3f3f3] text-[#000000] text-[13px] font-medium hover:bg-[#e5e5e5] transition-colors"
+                >
+                  Volver al Salón
+                </button>
+              </div>
+            </div>
+          ))}
 
         {activeModule === 'dashboard' && (
           <DashboardView
@@ -640,18 +610,10 @@ function PosApp() {
           />
         )}
 
-        {activeModule === 'cocina' && <CocinaView onToast={showToast} />}
-
-        {activeModule === 'facturas' && (
-          <FacturasView
-            invoices={invoicesUi}
-            activeOrders={activeOrdersUi}
-            settings={settings}
-            sending={sending}
-            onCheckoutMesa={(mesaId, metodo) =>
-              handleCheckoutFromInvoice(mesaId, metodo)
-            }
-            onUpdateInvoiceStatus={handleUpdateInvoiceStatus}
+        {activeModule === 'cocina' && (
+          <CocinaView
+            onToast={showToast}
+            onOpenCaja={() => setActiveModule('caja')}
           />
         )}
 
@@ -690,7 +652,11 @@ function PosApp() {
             onToggleMenuItemAvailability={handleToggleMenuItemAvailability}
             onUpdateMenuItemPrice={handleUpdateMenuItemPrice}
             onAddMenuItem={handleAddMenuItem}
-            onAddTable={() => void handleAddTable()}
+            onUpdateMenuItem={handleUpdateMenuItem}
+            onUploadMenuItemImage={handleUploadMenuItemImage}
+            onDeleteMenuItemImage={handleDeleteMenuItemImage}
+            onAddTable={handleAddTable}
+            onDeleteTable={handleDeleteTable}
             onResetDemoData={handleResetDemoData}
             onCreateCategoria={handleCreateCategoria}
             onUpdateCategoria={handleUpdateCategoria}
@@ -765,7 +731,7 @@ function PosApp() {
             </h2>
             <p className="text-[13.5px] text-[#555555] leading-relaxed mt-3">
               {infoModal === 'ayuda' &&
-                'El Salón muestra el estado de las mesas en tiempo real. Desde Comandar envías la comanda al KDS; desde el Salón puedes unir mesas y cobrar el consumo completo con pago atómico.'}
+                'El Salón muestra el estado de las mesas en tiempo real. Pulsa una mesa para abrir Comandar y enviar la comanda al KDS; desde el Salón también puedes unir mesas, reservar y cobrar el consumo completo con pago atómico.'}
               {infoModal === 'soporte' &&
                 `Para asistencia operativa o calibración de impresoras térmicas de ${settings.businessName}, comunícate al ${settings.phone} o escribe a soporte@chameleonpos.com.`}
               {infoModal === 'legal' &&

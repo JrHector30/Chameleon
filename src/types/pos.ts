@@ -3,7 +3,6 @@ export type ModuleId =
   | 'salon'
   | 'comandar'
   | 'cocina'
-  | 'facturas'
   | 'caja'
   | 'ajustes';
 
@@ -38,6 +37,9 @@ export interface MenuItem {
   artworkKey: string;
   available: boolean;
   prepMinutes: number;
+  imagenUrl?: string | null;
+  categoriaId?: string;
+  areaDestino?: 'COCINA' | 'BAR';
 }
 
 export interface OrderItem {

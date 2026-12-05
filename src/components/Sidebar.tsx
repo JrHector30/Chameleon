@@ -5,9 +5,7 @@ import {
   IconAjustes,
   IconCaja,
   IconCocina,
-  IconComandar,
   IconDashboard,
-  IconFacturas,
   IconSalon,
 } from './icons/PosIcons';
 
@@ -15,7 +13,6 @@ interface SidebarProps {
   activeModule: ModuleId;
   onSelectModule: (module: ModuleId) => void;
   activeKitchenCount: number;
-  pendingInvoicesCount: number;
   socketConnected?: boolean;
   online?: boolean;
   syncPending?: number;
@@ -29,7 +26,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeModule,
   onSelectModule,
   activeKitchenCount,
-  pendingInvoicesCount,
   socketConnected = false,
   online = true,
   syncPending = 0,
@@ -55,21 +51,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <IconSalon className="w-4 h-4 shrink-0" />,
     },
     {
-      id: 'comandar',
-      label: 'Comandar',
-      icon: <IconComandar className="w-4 h-4 shrink-0" />,
-    },
-    {
       id: 'cocina',
       label: 'Cocina',
       icon: <IconCocina className="w-4 h-4 shrink-0" />,
       count: activeKitchenCount,
-    },
-    {
-      id: 'facturas',
-      label: 'Facturas',
-      icon: <IconFacturas className="w-4 h-4 shrink-0" />,
-      count: pendingInvoicesCount,
     },
     {
       id: 'caja',
@@ -85,7 +70,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="px-6 py-6 flex items-center justify-center border-b border-[#1c1c1c]">
           <button
             type="button"
-            onClick={() => onSelectModule('comandar')}
+            onClick={() => onSelectModule('salon')}
             className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-lg px-2 py-1"
             aria-label="Chameleon POS Inicio"
           >

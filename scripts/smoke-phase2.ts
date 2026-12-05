@@ -36,7 +36,8 @@ function esperarEvento<T>(client: Socket, evento: string, timeoutMs = 3000): Pro
 }
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
-const CAJA = '33333333-3333-4333-8333-333333333301';
+const CAJA_SEED = '33333333-3333-4333-8333-333333333301';
+let CAJA = CAJA_SEED;
 const MOZO = '22222222-2222-4222-8222-222222222203';
 const PLATO_SOPA = '55555555-5555-4555-8555-555555555501';
 const PLATO_LIMONADA = '55555555-5555-4555-8555-555555555509';
@@ -95,6 +96,21 @@ async function main() {
   assert.equal(health.status, 200);
   assert.equal(health.body.db, 'up');
   ok('healthcheck OK');
+
+  // Usa la caja abierta del turno actual (el seed puede tener otra cerrada).
+  const cajaActual = await api<{ caja: { id: string; estado: string } | null }>(
+    '/api/caja/actual',
+  );
+  if (cajaActual.body.caja?.estado === 'ABIERTA') {
+    CAJA = cajaActual.body.caja.id;
+  } else {
+    const abrir = await api<{ caja: { id: string } }>('/api/caja/abrir', {
+      method: 'POST',
+      body: { montoApertura: 50 },
+    });
+    assert.equal(abrir.status, 201);
+    CAJA = abrir.body.caja.id;
+  }
 
   // ── Mesas ─────────────────────────────────────────────────────────────
   const mesas = await api<{ mesas: Array<{ id: string; numero: number }> }>('/api/mesas');

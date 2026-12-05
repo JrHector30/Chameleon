@@ -50,6 +50,9 @@ export function platoAMenuItem(
     artworkKey: artworkDePlato(plato.nombre),
     available: plato.disponible,
     prepMinutes: plato.areaDestino === 'BAR' ? 3 : 12,
+    imagenUrl: plato.imagenUrl ?? null,
+    categoriaId: plato.categoriaId,
+    areaDestino: plato.areaDestino,
   };
 }
 
@@ -119,7 +122,7 @@ const METODO_PAGO_A_UI: Record<string, PaymentMethod> = {
   PLIN: 'Billetera',
 };
 
-/** Convierte una venta real del backend al modelo de Facturas. */
+/** Convierte una venta real del backend al modelo de comprobantes del Dashboard. */
 export function ventaAInvoice(venta: ApiVenta, taxRate = 18): Invoice {
   const fecha = new Date(venta.vendidaEn);
   const total = Number(venta.total);

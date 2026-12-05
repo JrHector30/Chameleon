@@ -18,8 +18,22 @@ const cajaInclude = {
       metodoPago: true,
       correlativo: true,
       vendidaEn: true,
+      clienteDoc: true,
+      notas: true,
       mesa: { select: { numero: true } },
+      mozo: { select: { nombre: true } },
       pagos: { select: { metodoPago: true, monto: true, referencia: true } },
+      detalles: {
+        orderBy: { id: 'asc' as const },
+        select: {
+          id: true,
+          cantidad: true,
+          precioUnitario: true,
+          subtotal: true,
+          notas: true,
+          plato: { select: { id: true, nombre: true, areaDestino: true } },
+        },
+      },
     },
   },
   movimientos: {
@@ -61,7 +75,18 @@ export interface CajaResumen {
     correlativo: string | null;
     vendidaEn: string;
     mesaNumero: number | null;
+    clienteDoc: string | null;
+    notas: string | null;
+    mozo: string | null;
     pagos: Array<{ metodoPago: string; monto: string; referencia: string | null }>;
+    detalles: Array<{
+      id: string;
+      cantidad: number;
+      precioUnitario: string;
+      subtotal: string;
+      notas: string | null;
+      plato: { id: string; nombre: string; areaDestino: string };
+    }>;
   }>;
   movimientos: Array<{
     id: string;
@@ -146,10 +171,25 @@ function resumirCaja(caja: CajaConDetalle): CajaResumen {
       correlativo: venta.correlativo,
       vendidaEn: venta.vendidaEn.toISOString(),
       mesaNumero: venta.mesa?.numero ?? null,
+      clienteDoc: venta.clienteDoc,
+      notas: venta.notas,
+      mozo: venta.mozo?.nombre ?? null,
       pagos: venta.pagos.map((pago) => ({
         metodoPago: pago.metodoPago,
         monto: pago.monto.toFixed(2),
         referencia: pago.referencia,
+      })),
+      detalles: venta.detalles.map((detalle) => ({
+        id: detalle.id,
+        cantidad: detalle.cantidad,
+        precioUnitario: detalle.precioUnitario.toFixed(2),
+        subtotal: detalle.subtotal.toFixed(2),
+        notas: detalle.notas,
+        plato: {
+          id: detalle.plato.id,
+          nombre: detalle.plato.nombre,
+          areaDestino: detalle.plato.areaDestino,
+        },
       })),
     })),
     movimientos: caja.movimientos.map((movimiento) => ({
@@ -256,7 +296,9 @@ export async function abrirCaja(
         usuarioId: usuarioId!,
         tipo: 'APERTURA',
         monto: montoApertura,
-        descripcion: 'Apertura de caja',
+        descripcion: input.notas
+          ? `Apertura de caja · ${input.notas}`
+          : 'Apertura de caja',
       },
     });
 
@@ -341,7 +383,9 @@ export async function cerrarCaja(
         usuarioId: caja.usuarioId,
         tipo: 'CIERRE',
         monto: montoCierre,
-        descripcion: `Cierre de caja · diferencia ${diferencia.toFixed(2)}`,
+        descripcion: `Cierre de caja · diferencia ${diferencia.toFixed(2)}${
+          input.notas ? ` · ${input.notas}` : ''
+        }`,
       },
     });
 

@@ -4,11 +4,13 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import type { Socket } from 'socket.io-client';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { mensajeError } from '../lib/api';
+import { api } from '../lib/api';
 import {
   BOOTSTRAP_ID,
   db,
@@ -51,6 +53,7 @@ interface OperacionContextValue {
   refreshMesas: () => Promise<void>;
   crearComanda: (payload: CrearComandaPayload) => Promise<ApiComanda>;
   crearMesa: (capacidad: number, numero?: number) => Promise<ApiMesa>;
+  eliminarMesa: (mesaId: string) => Promise<void>;
   unirMesas: (mesaPadreId: string, mesaIds: string[]) => Promise<void>;
   desunirMesas: (mesaPadreId: string) => Promise<void>;
   actualizarEstadoComanda: (
@@ -109,6 +112,9 @@ export const OperacionProvider: React.FC<{ children: React.ReactNode }> = ({
     typeof navigator === 'undefined' ? true : navigator.onLine,
   );
   const [sync, setSync] = useState<SyncSnapshot>(() => getSyncSnapshot());
+  // Evita numerar dos mesas nuevas con el mismo número si se crean en rápida
+  // sucesión antes de que llegue el refresco del servidor.
+  const ultimoNumeroMesaRef = useRef(0);
 
   // --- Lectura reactiva desde IndexedDB (fuente inmediata de la UI) ---
   const bootstrapRow = useLiveQuery(() => db.bootstrap.get(BOOTSTRAP_ID), []);
@@ -119,10 +125,19 @@ export const OperacionProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [bootstrapRow]);
 
   const mesasLive = useLiveQuery(() => db.mesas.toArray(), []);
-  const mesas = useMemo(
-    () => (mesasLive ?? []).slice().sort((a, b) => a.numero - b.numero),
-    [mesasLive],
-  );
+  const mesas = useMemo(() => {
+    // El backend garantiza números únicos; si una creación local quedó
+    // duplicada por un reintento, mostramos solo la primera.
+    const vistos = new Set<number>();
+    return (mesasLive ?? [])
+      .slice()
+      .sort((a, b) => a.numero - b.numero)
+      .filter((mesa) => {
+        if (vistos.has(mesa.numero)) return false;
+        vistos.add(mesa.numero);
+        return true;
+      });
+  }, [mesasLive]);
 
   const comandasLive = useLiveQuery(() => db.comandas.toArray(), []);
   const comandas = useMemo(
@@ -258,6 +273,11 @@ export const OperacionProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const crearComanda = useCallback(
     async (payload: CrearComandaPayload) => {
+      if (!bootstrap?.caja) {
+        throw new Error(
+          'No hay una caja abierta. Abre un turno antes de enviar pedidos a cocina.',
+        );
+      }
       const mozo = bootstrap?.mozo;
       if (!mozo) {
         throw new Error('No hay un mozo configurado. Revisa el seed o inicia sesión.');
@@ -332,9 +352,11 @@ export const OperacionProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const crearMesa = useCallback(
     async (capacidad: number, numero?: number) => {
-      const siguiente =
-        numero ??
-        (mesas.length > 0 ? Math.max(...mesas.map((mesa) => mesa.numero)) + 1 : 1);
+      const maxLocal =
+        mesas.length > 0 ? Math.max(...mesas.map((mesa) => mesa.numero)) : 0;
+      const base = Math.max(maxLocal, ultimoNumeroMesaRef.current);
+      const siguiente = numero ?? (base > 0 ? base + 1 : 1);
+      ultimoNumeroMesaRef.current = siguiente;
       const id = crypto.randomUUID();
 
       const mesaLocal: ApiMesa = {
@@ -356,6 +378,24 @@ export const OperacionProvider: React.FC<{ children: React.ReactNode }> = ({
       return mesaLocal;
     },
     [mesas],
+  );
+
+  const eliminarMesa = useCallback(
+    async (mesaId: string) => {
+      const mesa = mesas.find((item) => item.id === mesaId);
+      if (!mesa) throw new Error('La mesa no existe en esta terminal.');
+      if (comandas.some((comanda) => comanda.mesaId === mesaId)) {
+        throw new Error('La mesa tiene consumo pendiente y no puede eliminarse.');
+      }
+      if (mesa.mesasHijas.length > 0) {
+        throw new Error('Desune las mesas del grupo antes de eliminar la principal.');
+      }
+
+      await api.eliminarMesa(mesaId);
+      await db.mesas.delete(mesaId);
+      await pullMesas();
+    },
+    [mesas, comandas],
   );
 
   const unirMesas = useCallback(
@@ -592,6 +632,7 @@ export const OperacionProvider: React.FC<{ children: React.ReactNode }> = ({
       refreshMesas,
       crearComanda,
       crearMesa,
+      eliminarMesa,
       unirMesas,
       desunirMesas,
       actualizarEstadoComanda,
@@ -617,6 +658,7 @@ export const OperacionProvider: React.FC<{ children: React.ReactNode }> = ({
       refreshMesas,
       crearComanda,
       crearMesa,
+      eliminarMesa,
       unirMesas,
       desunirMesas,
       actualizarEstadoComanda,

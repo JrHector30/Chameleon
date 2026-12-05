@@ -60,6 +60,7 @@ tenant por defecto.
 - [API Fase 2: mesas, comandas, KDS y checkout](docs/API-FASE-2.md)
 - [Fase 3: Salón 2D, Comandar y KDS reactivos](docs/FRONTEND-FASE-3.md)
 - [Fase 4: local-first, offline y cola de sincronización](docs/FASE-4-LOCAL-FIRST.md)
+- [Imágenes de platos: vista cenital, composición circular y WebP](docs/IMAGENES-PLATOS.md)
 - [Despliegue: Vercel + Firebase + GitHub](docs/DESPLIEGUE.md)
 
 ## Estructura

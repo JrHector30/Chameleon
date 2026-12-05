@@ -135,6 +135,46 @@ export async function unirMesas(
   });
 }
 
+/**
+ * Elimina una mesa individual. Solo se permite si está libre, sin comandas,
+ * sin ventas asociadas y sin mesas hijas unidas.
+ */
+export async function eliminarMesa(
+  tenantId: string,
+  mesaId: string,
+): Promise<{ id: string; numero: number }> {
+  return prisma.$transaction(async (tx) => {
+    const mesa = await tx.mesa.findFirst({
+      where: { id: mesaId, tenantId },
+      include: {
+        _count: { select: { comandas: true, ventas: true, mesasHijas: true } },
+      },
+    });
+    if (!mesa) throw notFound('MESA_NO_ENCONTRADA', 'La mesa no existe.');
+    if (mesa.estado !== 'LIBRE') {
+      throw conflict('MESA_CON_CONSUMO', 'Cobra la mesa antes de eliminarla.');
+    }
+    if (mesa._count.comandas > 0) {
+      throw conflict('MESA_CON_CONSUMO', 'La mesa tiene comandas sin cobrar.');
+    }
+    if (mesa._count.ventas > 0) {
+      throw conflict(
+        'MESA_CON_HISTORIAL',
+        'La mesa tiene ventas registradas y no puede eliminarse.',
+      );
+    }
+    if (mesa._count.mesasHijas > 0) {
+      throw conflict(
+        'MESA_CON_UNION',
+        'Desune las mesas del grupo antes de eliminar la principal.',
+      );
+    }
+
+    await tx.mesa.delete({ where: { id: mesaId } });
+    return { id: mesa.id, numero: mesa.numero };
+  });
+}
+
 /** Desune las mesas hijas directas del grupo. */
 export async function desunirMesas(
   tenantId: string,

@@ -4,13 +4,14 @@ import type {
   ApiMesa,
   ApiPlato,
   CartItem,
-  MetodoPagoApi,
 } from '../types/api';
 import type { CategoryId, RestaurantSettings } from '../types/pos';
 import { artworkDePlato } from '../lib/pos-mapping';
-import { DishArtwork } from './DishArtwork';
+import { DishImage } from './DishImage';
+import { AnimatedSelect } from './ui/AnimatedSelect';
 import {
   CategoryIcon,
+  IconArrowLeft,
   IconBroom,
   IconMinus,
   IconNote,
@@ -34,28 +35,19 @@ interface ComandarViewProps {
   selectedMesaId: string | null;
   currentOrder: CartItem[];
   customerName: string;
-  paymentMethod: MetodoPagoApi;
   existingItems: ExistingItem[];
   existingTotal: number;
   settings: RestaurantSettings;
   sending: boolean;
+  onBack: () => void;
   onSelectMesa: (mesaId: string) => void;
   onChangeCustomerName: (name: string) => void;
-  onSelectPaymentMethod: (method: MetodoPagoApi) => void;
   onUpdateQuantity: (plato: ApiPlato, delta: number) => void;
   onUpdateOrderItemQty: (platoId: string, delta: number) => void;
   onUpdateOrderItemNote: (platoId: string, note: string) => void;
   onClearOrder: () => void;
   onPlaceOrder: () => void;
-  onCheckout: () => void;
 }
-
-const METODOS: Array<{ id: MetodoPagoApi; label: string }> = [
-  { id: 'EFECTIVO', label: 'Efectivo' },
-  { id: 'TARJETA', label: 'Tarjeta' },
-  { id: 'YAPE', label: 'Yape' },
-  { id: 'PLIN', label: 'Plin' },
-];
 
 const ICONO_POR_CATEGORIA: Record<string, CategoryId> = {
   Sopas: 'sopas',
@@ -80,20 +72,18 @@ export const ComandarView: React.FC<ComandarViewProps> = ({
   selectedMesaId,
   currentOrder,
   customerName,
-  paymentMethod,
   existingItems,
   existingTotal,
   settings,
   sending,
+  onBack,
   onSelectMesa,
   onChangeCustomerName,
-  onSelectPaymentMethod,
   onUpdateQuantity,
   onUpdateOrderItemQty,
   onUpdateOrderItemNote,
   onClearOrder,
   onPlaceOrder,
-  onCheckout,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -146,7 +136,12 @@ export const ComandarView: React.FC<ComandarViewProps> = ({
         }`}
       >
         <div className="relative z-10 shrink-0">
-          <DishArtwork artworkKey={artworkDePlato(item.nombre)} size={92} />
+          <DishImage
+            imagenUrl={item.imagenUrl}
+            artworkKey={artworkDePlato(item.nombre)}
+            size={92}
+            alt={item.nombre}
+          />
         </div>
 
         <div className="-ml-11 pl-14 pr-4 py-3.5 bg-[#f6f6f6] rounded-2xl flex-1 min-w-0 flex flex-col justify-between min-h-[100px] border border-transparent hover:border-[#e5e5e5] transition-colors">
@@ -201,7 +196,16 @@ export const ComandarView: React.FC<ComandarViewProps> = ({
       {/* Center Menu Workspace */}
       <div className="flex-1 flex flex-col min-w-0 bg-[#f5f5f5]">
         <header className="bg-[#ffffff] px-7 py-4 flex items-center justify-between gap-4 border-b border-[#efefef] shrink-0">
-          <div className="flex items-baseline gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-[#666666] hover:text-[#000000] hover:bg-[#f3f3f3] transition-colors whitespace-nowrap shrink-0"
+            >
+              <IconArrowLeft className="w-3.5 h-3.5" />
+              <span>Volver al Salón</span>
+            </button>
+            <span className="h-4 w-px bg-[#e5e5e5]" aria-hidden="true" />
             <h1 className="text-[20px] font-semibold text-[#000000] tracking-tight whitespace-nowrap">
               Comandar
             </h1>
@@ -366,23 +370,19 @@ export const ComandarView: React.FC<ComandarViewProps> = ({
 
         <div className="px-6 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-baseline gap-2.5 min-w-0">
-            <select
+            <AnimatedSelect
               value={selectedMesaId ?? ''}
-              onChange={(e) => onSelectMesa(e.target.value)}
-              aria-label="Seleccionar mesa"
-              className="bg-[#000000] text-[#ffffff] text-[17px] font-semibold focus:outline-none cursor-pointer pr-1 max-w-[120px]"
-            >
-              {mesas.map((mesa) => (
-                <option
-                  key={mesa.id}
-                  value={mesa.id}
-                  className="bg-[#121212] text-[#ffffff]"
-                >
-                  Mesa {mesa.numero}
-                  {mesa.mesaPadreId ? ' (unida)' : ''}
-                </option>
-              ))}
-            </select>
+              onChange={onSelectMesa}
+              ariaLabel="Seleccionar mesa"
+              placeholder="Elegir mesa"
+              tone="dark"
+              variant="inline"
+              className="w-[178px] max-w-[48%] shrink-0"
+              options={mesas.map((mesa) => ({
+                value: mesa.id,
+                label: `Mesa ${mesa.numero}${mesa.mesaPadreId ? ' (unida)' : ''}`,
+              }))}
+            />
 
             {editingCustomer ? (
               <input
@@ -585,26 +585,6 @@ export const ComandarView: React.FC<ComandarViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 mb-4">
-            {METODOS.map((method) => {
-              const active = paymentMethod === method.id;
-              return (
-                <button
-                  key={method.id}
-                  type="button"
-                  onClick={() => onSelectPaymentMethod(method.id)}
-                  className={`py-2.5 px-2 rounded-xl text-[13px] font-medium transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-[#ffffff] text-[#000000] font-semibold'
-                      : 'bg-[#2d2d2d] text-[#ffffff] hover:bg-[#3a3a3a]'
-                  }`}
-                >
-                  {method.label}
-                </button>
-              );
-            })}
-          </div>
-
           <button
             type="button"
             onClick={onPlaceOrder}
@@ -614,15 +594,9 @@ export const ComandarView: React.FC<ComandarViewProps> = ({
             {sending ? 'Enviando…' : 'Enviar Orden'}
           </button>
 
-          {existingTotal > 0 && (
-            <button
-              type="button"
-              onClick={onCheckout}
-              className="mt-2.5 w-full py-3 rounded-2xl border border-[#3a3a3a] text-[#ffffff] font-semibold text-[13.5px] hover:bg-[#1a1a1a] transition-colors"
-            >
-              Cobrar mesa · {formatMoney(existingTotal)}
-            </button>
-          )}
+          <p className="text-[11.5px] text-[#777777] text-center mt-3">
+            El cobro y los métodos de pago se gestionan desde Caja y el Salón.
+          </p>
         </div>
       </aside>
     </div>

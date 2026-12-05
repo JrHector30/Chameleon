@@ -48,6 +48,21 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     },
   });
 
+  return parseResponse<T>(response);
+}
+
+/** Multipart: no fijar `content-type`, el navegador añade el boundary. */
+async function requestForm<T>(path: string, body: FormData): Promise<T> {
+  const response = await fetch(`${BASE_URL}/api${path}`, {
+    method: 'POST',
+    headers: { 'x-tenant-id': TENANT_ID },
+    body,
+  });
+
+  return parseResponse<T>(response);
+}
+
+async function parseResponse<T>(response: Response): Promise<T> {
   const text = await response.text();
   const body = text ? JSON.parse(text) : null;
 
@@ -64,8 +79,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-export interface CheckoutPayload {
-  id?: string;
+export interface SubidaImagenPlato {
+  plato: ApiPlato;
+  imagen: {
+    modo: 'CENITAL' | 'BASICA';
+    advertencia: string | null;
+    ancho: number;
+    alto: number;
+    bytes: number;
+    storage: 'local' | 'firebase';
+    url: string;
+  };
+}
+
+export interface CheckoutPayload {  id?: string;
   mesaId?: string;
   mozoId?: string;
   cajaId: string;
@@ -98,6 +125,11 @@ export const api = {
   desunirMesas: (mesaPadreId: string) =>
     request<{ mesa: ApiMesa }>(`/mesas/${mesaPadreId}/desunir`, {
       method: 'POST',
+    }),
+
+  eliminarMesa: (mesaId: string) =>
+    request<{ mesa: { id: string; numero: number } }>(`/mesas/${mesaId}`, {
+      method: 'DELETE',
     }),
 
   comandas: () => request<{ comandas: ApiComanda[] }>('/comandas'),
@@ -183,6 +215,16 @@ export const api = {
 
   platos: () => request<{ platos: ApiPlato[] }>('/platos'),
 
+  subirImagenPlato: (id: string, file: File | Blob) => {
+    const body = new FormData();
+    const nombre = file instanceof File ? file.name : 'plato.jpg';
+    body.append('file', file, nombre);
+    return requestForm<SubidaImagenPlato>(`/platos/${id}/imagen`, body);
+  },
+
+  eliminarImagenPlato: (id: string) =>
+    request<{ plato: ApiPlato }>(`/platos/${id}/imagen`, { method: 'DELETE' }),
+
   categorias: () => request<{ categorias: ApiCategoria[] }>('/categorias'),
 
   crearCategoria: (payload: { nombre: string; orden?: number }) =>
@@ -209,13 +251,17 @@ export const api = {
 
   cajaDetalle: (id: string) => request<{ caja: ApiCajaResumen }>(`/caja/${id}`),
 
-  abrirCaja: (payload: { montoApertura: number | string; usuarioId?: string }) =>
+  abrirCaja: (payload: {
+    montoApertura: number | string;
+    usuarioId?: string;
+    notas?: string;
+  }) =>
     request<{ caja: ApiCajaResumen }>('/caja/abrir', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 
-  cerrarCaja: (id: string, payload: { montoCierre?: number | string }) =>
+  cerrarCaja: (id: string, payload: { montoCierre?: number | string; notas?: string }) =>
     request<{ caja: ApiCajaResumen }>(`/caja/${id}/cerrar`, {
       method: 'POST',
       body: JSON.stringify(payload),

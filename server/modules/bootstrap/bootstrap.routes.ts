@@ -53,6 +53,8 @@ bootstrapRouter.get(
           disponible: true,
           areaDestino: true,
           categoriaId: true,
+          imagenUrl: true,
+          imagenModo: true,
         },
       }),
     ]);

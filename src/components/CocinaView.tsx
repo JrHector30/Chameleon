@@ -10,6 +10,7 @@ import { IconCheck, IconClock, IconCocina } from './icons/PosIcons';
 
 interface CocinaViewProps {
   onToast: (title: string, subtitle: string) => void;
+  onOpenCaja?: () => void;
 }
 
 type Vista = 'comandas' | 'lotes';
@@ -50,13 +51,15 @@ const KITCHEN_A_ESTADO = {
   entregada: 'ENTREGADO',
 } as const;
 
-export const CocinaView: React.FC<CocinaViewProps> = ({ onToast }) => {
+export const CocinaView: React.FC<CocinaViewProps> = ({ onToast, onOpenCaja }) => {
   const {
+    bootstrap,
     comandas,
     socketConnected,
     actualizarEstadoComanda,
     actualizarEstadoDetalle,
   } = useOperacion();
+  const cajaAbierta = Boolean(bootstrap?.caja);
 
   const [area, setArea] = useState<AreaDestinoApi>('COCINA');
   const [vista, setVista] = useState<Vista>('comandas');
@@ -163,6 +166,43 @@ export const CocinaView: React.FC<CocinaViewProps> = ({ onToast }) => {
   };
 
   const totales = counts.pendiente + counts.preparando + counts.lista;
+
+  if (!cajaAbierta) {
+    return (
+      <div className="flex-1 flex flex-col min-w-0 bg-[#f5f5f5] h-full overflow-hidden">
+        <header className="bg-[#ffffff] px-7 py-4 border-b border-[#efefef] shrink-0">
+          <h1 className="text-[20px] font-semibold text-[#000000] tracking-tight">
+            Cocina (KDS)
+          </h1>
+        </header>
+
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="bg-[#ffffff] rounded-2xl p-8 max-w-md w-full text-center shadow-sm">
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#f3f3f3] text-[11.5px] font-semibold text-[#555555]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]" />
+              Caja cerrada
+            </span>
+            <h2 className="text-[19px] font-semibold text-[#000000] mt-4">
+              Cocina bloqueada
+            </h2>
+            <p className="text-[13px] text-[#666666] mt-2 leading-relaxed">
+              No hay una caja abierta. Abre un turno para habilitar las mesas,
+              recibir comandas y operar el KDS.
+            </p>
+            {onOpenCaja && (
+              <button
+                type="button"
+                onClick={onOpenCaja}
+                className="mt-5 w-full py-3 rounded-xl bg-[#000000] text-[#ffffff] text-[13.5px] font-semibold hover:bg-[#2d2d2d] transition-colors"
+              >
+                Ir a Caja y abrir turno
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f5f5f5] h-full overflow-hidden">
@@ -319,7 +359,7 @@ export const CocinaView: React.FC<CocinaViewProps> = ({ onToast }) => {
         ) : filtradas.length === 0 ? (
           <EmptyState
             title="Sin comandas en esta vista"
-            subtitle="Las nuevas órdenes enviadas desde Comandar aparecerán aquí al instante."
+            subtitle="Las nuevas órdenes enviadas desde el Salón aparecerán aquí al instante."
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">

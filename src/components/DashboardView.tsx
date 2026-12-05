@@ -7,7 +7,7 @@ import {
   RestaurantSettings,
   TableInfo,
 } from '../types/pos';
-import { DishArtwork } from './DishArtwork';
+import { DishImage } from './DishImage';
 import { IconComandar, IconTable } from './icons/PosIcons';
 
 interface DashboardViewProps {
@@ -309,7 +309,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-[#f7f7f7]"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <DishArtwork artworkKey={menu.artworkKey} size={46} />
+                    <DishImage
+                      imagenUrl={menu.imagenUrl}
+                      artworkKey={menu.artworkKey}
+                      size={46}
+                      alt={menu.name}
+                    />
                     <div className="min-w-0">
                       <p className="text-[13.5px] font-semibold text-[#000000] truncate">
                         {menu.name}
@@ -350,7 +355,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3">
-            {tables.map((table) => {
+            {tables.map((table, index) => {
               const isOccupied = table.status === 'ocupada';
               const isBilling = table.status === 'por_cobrar';
               const cardStyle = isOccupied
@@ -367,7 +372,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               return (
                 <button
-                  key={table.number}
+                  key={`${table.number}-${index}`}
                   type="button"
                   onClick={() => onGoToComandar(table.number)}
                   className={`rounded-2xl p-4 text-left transition-colors flex flex-col justify-between min-h-[104px] ${cardStyle}`}

@@ -192,6 +192,9 @@ model Plato {
   disponible  Boolean     @default(true)
   areaDestino AreaDestino
   imagenUrl   String?
+  imagenKey         String?
+  imagenModo        String?
+  imagenActualizada DateTime?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 

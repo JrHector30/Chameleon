@@ -17,6 +17,8 @@ export interface ApiPlato {
   disponible: boolean;
   areaDestino: AreaDestinoApi;
   categoriaId: string;
+  imagenUrl?: string | null;
+  imagenModo?: string | null;
 }
 
 export interface ApiMozo {
@@ -30,6 +32,7 @@ export interface ApiPlatoResumen {
   areaDestino: AreaDestinoApi;
   precio?: string;
   disponible?: boolean;
+  imagenUrl?: string | null;
 }
 
 export interface ApiDetalleComanda {
@@ -95,6 +98,15 @@ export interface ApiBootstrap {
 
 export type EstadoCajaApi = 'ABIERTA' | 'CERRADA';
 
+export interface ApiCajaVentaDetalle {
+  id: string;
+  cantidad: number;
+  precioUnitario: string;
+  subtotal: string;
+  notas: string | null;
+  plato: { id: string; nombre: string; areaDestino: AreaDestinoApi };
+}
+
 export interface ApiCajaVenta {
   id: string;
   total: string;
@@ -102,7 +114,11 @@ export interface ApiCajaVenta {
   correlativo: string | null;
   vendidaEn: string;
   mesaNumero: number | null;
+  clienteDoc: string | null;
+  notas: string | null;
+  mozo: string | null;
   pagos: Array<{ metodoPago: MetodoPagoApi; monto: string; referencia: string | null }>;
+  detalles: ApiCajaVentaDetalle[];
 }
 
 export interface ApiCajaMovimiento {

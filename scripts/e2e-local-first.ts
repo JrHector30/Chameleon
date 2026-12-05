@@ -130,6 +130,17 @@ async function apiJson<T>(path: string): Promise<T> {
 async function main() {
   let browser: Browser | null = null;
   try {
+    // El KDS/Comandar sólo opera con un turno de caja abierto.
+    const actual = await apiJson<{ caja: { estado: string } | null }>('/caja/actual');
+    if (actual.caja?.estado !== 'ABIERTA') {
+      const res = await fetch(`${API}/api/caja/abrir`, {
+        method: 'POST',
+        headers: { 'x-tenant-id': TENANT, 'content-type': 'application/json' },
+        body: JSON.stringify({ montoApertura: 50 }),
+      });
+      assert(res.ok, `no se pudo abrir caja -> ${res.status}`);
+    }
+
     browser = await puppeteer.launch({
       executablePath: CHROME,
       headless: true,
@@ -158,7 +169,22 @@ async function main() {
     );
     const mesa1Id = mesasIniciales.mesas.find((mesa) => mesa.numero === 1)?.id;
     assert(mesa1Id, 'no se encontró la mesa 1 en el API');
-    await page.select('select[aria-label="Seleccionar mesa"]', mesa1Id);
+    await page.click('button[aria-label="Seleccionar mesa"]');
+    await esperar(
+      async () =>
+        page.evaluate(() => document.querySelectorAll('[role="option"]').length > 0),
+      'dropdown de mesas abierto',
+    );
+    const seleccionada = await page.evaluate(() => {
+      const opciones = Array.from(document.querySelectorAll('[role="option"]'));
+      const opcion = opciones.find((item) =>
+        (item.textContent ?? '').includes('Mesa 1'),
+      );
+      if (!opcion) return false;
+      (opcion as HTMLElement).click();
+      return true;
+    });
+    assert(seleccionada, 'no se pudo seleccionar la Mesa 1 en el dropdown animado');
 
     // 2) Offline: crear comanda optimista.
     await page.setOfflineMode(true);
@@ -191,10 +217,12 @@ async function main() {
     assert(enMesa1.length >= 1, 'el backend debe tener la comanda de la mesa 1');
     ok('Sincronización al reconectar', `comanda visible en el API: ${enMesa1.length}`);
 
-    // 4) Offline: cobrar la mesa.
+    // 4) Offline: volver al Salón y cobrar la mesa desde su panel de detalle.
     await page.setOfflineMode(true);
     await new Promise((r) => setTimeout(r, 400));
-    await clickTexto(page, 'Cobrar');
+    await clickTexto(page, 'Volver al Salón');
+    await clickTexto(page, 'Cobrar Mesa');
+    await clickTexto(page, 'Confirmar cobro');
 
     await esperar(
       async () => (await leerDb(page)).outbox.some((item) => item.tipo === 'checkout'),

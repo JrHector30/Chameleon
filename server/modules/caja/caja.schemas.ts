@@ -7,11 +7,13 @@ const monto = z.union([z.string(), z.number()]);
 export const abrirCajaSchema = z.object({
   montoApertura: monto.default(0),
   usuarioId: uuid.optional(),
+  notas: z.string().trim().max(160).optional(),
 });
 
 export const cerrarCajaSchema = z.object({
   // Si no se envía, se usa el efectivo esperado calculado por el servidor.
   montoCierre: monto.optional(),
+  notas: z.string().trim().max(160).optional(),
 });
 
 export const movimientoCajaSchema = z.object({

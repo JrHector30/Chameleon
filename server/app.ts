@@ -1,4 +1,5 @@
 import process from 'node:process';
+import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
 import { tenantMiddleware } from './lib/tenant.js';
@@ -13,6 +14,7 @@ import { platosRouter } from './modules/platos/platos.routes.js';
 import { ventasRouter } from './modules/ventas/ventas.routes.js';
 import { prisma } from './db.js';
 import { realtimeExternoConfigurado } from './lib/event-bus.js';
+import { directorioUploadsLocal } from './lib/storage.js';
 
 export function createApp() {
   const app = express();
@@ -26,6 +28,10 @@ export function createApp() {
     }),
   );
   app.use(express.json({ limit: '1mb' }));
+
+  // Fotos de platos en desarrollo. En producción las sirve Firebase Storage /
+  // CDN, pero mantener el estático local no estorba y simplifica el POS.
+  app.use('/uploads', express.static(path.resolve(directorioUploadsLocal())));
 
   // Health check sin tenant: sirve para monitoreo y para diagnosticar la DB.
   app.get('/api/health', async (_req, res) => {
